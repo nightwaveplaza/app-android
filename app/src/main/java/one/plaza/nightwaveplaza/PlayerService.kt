@@ -2,6 +2,10 @@ package one.plaza.nightwaveplaza
 
 import android.app.PendingIntent
 import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.os.Bundle
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -25,8 +29,11 @@ import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import one.plaza.nightwaveplaza.extensions.prepareUri
 import one.plaza.nightwaveplaza.helpers.Keys
 import one.plaza.nightwaveplaza.helpers.Utils
@@ -41,6 +48,10 @@ import timber.log.Timber
  */
 @UnstableApi
 class PlayerService : MediaLibraryService() {
+    private companion object {
+        val reconnectBackoffMs = longArrayOf(2_000L, 5_000L, 10_000L, 30_000L)
+    }
+
     private lateinit var player: Player
     private lateinit var liveWrapper: LiveStreamWrapper
     private lateinit var syncManager: MetadataSyncManager
@@ -52,6 +63,10 @@ class PlayerService : MediaLibraryService() {
 
     private var isSessionReleased = false
 
+    private var reconnectCallback: ConnectivityManager.NetworkCallback? = null
+    private var reconnectJob: Job? = null
+    private var reconnectAttempt = 0
+
     override fun onCreate() {
         super.onCreate()
 
@@ -62,8 +77,13 @@ class PlayerService : MediaLibraryService() {
         liveWrapper = LiveStreamWrapper(player)
         syncManager = MetadataSyncManager(player, liveWrapper)
         sleepTimerManager = SleepTimerManager {
-            // what to do on sleep timer
-            if (player.isPlaying) player.stop()
+            // Pause before stop so playWhenReady is false and reconnect cannot restart playback
+            if (player.playWhenReady || player.isPlaying) {
+                player.pause()
+                player.stop()
+            } else {
+                cancelReconnect()
+            }
         }
         sleepTimerManager.restoreTimerIfNeeded()
 
@@ -95,6 +115,8 @@ class PlayerService : MediaLibraryService() {
         super.onTaskRemoved(rootIntent)
 
         if (!player.isPlaying) {
+            cancelReconnect()
+            player.pause()
             player.stop()
             stopSelf()
         }
@@ -103,6 +125,7 @@ class PlayerService : MediaLibraryService() {
     override fun onDestroy() {
         super.onDestroy()
         syncManager.stopPolling()
+        cancelReconnect()
         serviceScope.cancel()
         sleepTimerManager.cancelTimer()
         closePlayer()
@@ -260,10 +283,21 @@ class PlayerService : MediaLibraryService() {
             super.onIsPlayingChanged(isPlaying)
             Settings.isPlaying = isPlaying
             if (isPlaying) {
+                cancelReconnect()
                 syncManager.startPolling(serviceScope)
             } else {
                 liveWrapper.positionTracker.freezePosition()
                 syncManager.stopPolling()
+            }
+        }
+
+        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            if (!playWhenReady) {
+                // Clear any stale error before dropping the reconnecting mask so the notification pauses cleanly
+                if (player.playerError != null) {
+                    player.stop()
+                }
+                cancelReconnect()
             }
         }
 
@@ -272,14 +306,105 @@ class PlayerService : MediaLibraryService() {
         }
 
         override fun onPlayerError(error: PlaybackException) {
-            // Catch BehindLiveWindowException is music was paused too long
+            // Catch BehindLiveWindowException if music was paused too long
             if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
-                // Re-initialize player at the live edge.
-                player.seekToDefaultPosition()
-                player.prepare()
-            } else {
-                // Handle other errors
+                cancelReconnect()
+                restartPlaybackAtLiveEdge()
+            } else if (player.playWhenReady) {
+                Timber.w(error, "Playback error, scheduling reconnect")
+                // ExoPlayer gives up once its load retries are exhausted, so recovery is driven here
+                reconnectWhenNetworkAvailable()
             }
+        }
+
+        override fun onPlaybackStateChanged(playbackState: Int) {
+            // A server glitch can serve a finished playlist; the player then ends without raising an error
+            if (playbackState == Player.STATE_ENDED && player.playWhenReady) {
+                scheduleReconnect()
+            }
+        }
+    }
+
+    private fun restartPlaybackAtLiveEdge() {
+        player.seekToDefaultPosition()
+        player.prepare()
+    }
+
+    private fun shouldAttemptReconnect(): Boolean {
+        val needsRecovery = player.playerError != null || player.playbackState == Player.STATE_ENDED
+        return player.playWhenReady && needsRecovery && player.currentMediaItem != null
+    }
+
+    private fun scheduleReconnect() {
+        if (reconnectJob?.isActive == true) return
+        if (::liveWrapper.isInitialized) {
+            liveWrapper.setReconnecting(true)
+        }
+        val delayMs = reconnectBackoffMs[reconnectAttempt.coerceAtMost(reconnectBackoffMs.lastIndex)]
+        reconnectAttempt++
+        reconnectJob = serviceScope.launch {
+            delay(delayMs)
+            reconnectJob = null
+            if (shouldAttemptReconnect()) {
+                restartPlaybackAtLiveEdge()
+            } else if (::liveWrapper.isInitialized &&
+                !player.isPlaying &&
+                player.playbackState != Player.STATE_BUFFERING
+            ) {
+                liveWrapper.setReconnecting(false)
+            }
+        }
+    }
+
+    private fun reconnectWhenNetworkAvailable() {
+        if (reconnectCallback != null || reconnectJob?.isActive == true) return
+        if (::liveWrapper.isInitialized) {
+            liveWrapper.setReconnecting(true)
+        }
+
+        val connectivityManager = getSystemService(ConnectivityManager::class.java)
+        if (connectivityManager == null) {
+            scheduleReconnect()
+            return
+        }
+
+        val request = NetworkRequest.Builder()
+            .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            .addCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+            .build()
+
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                val current = this
+                // Arrives on a binder thread; player state must be touched on main
+                serviceScope.launch {
+                    if (reconnectCallback !== current) return@launch
+                    unregisterReconnectCallback()
+                    scheduleReconnect()
+                }
+            }
+        }
+
+        reconnectCallback = callback
+        connectivityManager.registerNetworkCallback(request, callback)
+    }
+
+    private fun unregisterReconnectCallback() {
+        reconnectCallback?.let { callback ->
+            runCatching {
+                getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(callback)
+            }
+            reconnectCallback = null
+        }
+    }
+
+    private fun cancelReconnect() {
+        reconnectJob?.cancel()
+        reconnectJob = null
+        unregisterReconnectCallback()
+        reconnectAttempt = 0
+        if (::liveWrapper.isInitialized) {
+            liveWrapper.setReconnecting(false)
         }
     }
 
