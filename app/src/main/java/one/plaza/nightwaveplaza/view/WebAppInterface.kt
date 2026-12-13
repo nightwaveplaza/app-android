@@ -36,6 +36,7 @@ class WebAppInterface(private val callback: WebViewCallback) {
     @JavascriptInterface
     fun setAudioQuality(lowQuality: Boolean) {
         Settings.lowQualityAudio = lowQuality
+        callback.onSetAudioQuality(lowQuality)
     }
 
     @JavascriptInterface

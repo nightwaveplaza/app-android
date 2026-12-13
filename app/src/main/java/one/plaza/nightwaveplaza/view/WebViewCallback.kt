@@ -8,6 +8,7 @@ interface WebViewCallback {
     fun onSetBackground(backgroundSrc: String)
     fun onToggleFullscreen()
     fun onSetSleepTimer(sleepTime: Long)
+    fun onSetAudioQuality(lowQuality: Boolean)
     fun onSetLanguage(lang: String)
     fun onSetThemeColor(color: String)
     fun onReady()

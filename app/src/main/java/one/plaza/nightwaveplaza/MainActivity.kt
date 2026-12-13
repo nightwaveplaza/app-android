@@ -41,6 +41,7 @@ import com.google.common.util.concurrent.MoreExecutors
 import kotlinx.coroutines.launch
 import one.plaza.nightwaveplaza.databinding.ActivityMainBinding
 import one.plaza.nightwaveplaza.extensions.play
+import one.plaza.nightwaveplaza.extensions.setAudioQuality
 import one.plaza.nightwaveplaza.extensions.setSleepTimer
 import one.plaza.nightwaveplaza.extensions.toColorIntOrNull
 import one.plaza.nightwaveplaza.updater.WebAppUpdateWorker
@@ -383,6 +384,10 @@ class MainActivity : AppCompatActivity(), WebViewCallback {
 
     override fun onSetSleepTimer(sleepTime: Long) {
         lifecycleScope.launch { controller?.setSleepTimer(sleepTime) }
+    }
+
+    override fun onSetAudioQuality(lowQuality: Boolean) {
+        lifecycleScope.launch { controller?.setAudioQuality(lowQuality) }
     }
 
     override fun onSetLanguage(lang: String) {

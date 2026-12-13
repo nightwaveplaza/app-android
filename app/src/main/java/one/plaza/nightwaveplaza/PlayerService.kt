@@ -22,6 +22,7 @@ import androidx.media3.session.MediaSession
 import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionCommands
 import androidx.media3.session.SessionResult
+import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -133,16 +134,16 @@ class PlayerService : MediaLibraryService() {
         }.build()
 
         exoPlayer.addListener(playerListener)
-
-        // Apply bandwidth constraints for low-quality mode
-        if (Settings.lowQualityAudio) {
-            exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters
-                .buildUpon()
-                .setMaxAudioBitrate(70400)
-                .build()
-        }
-
         player = exoPlayer
+        applyAudioQuality(Settings.lowQualityAudio)
+    }
+
+    private fun applyAudioQuality(lowQuality: Boolean) {
+        val maxBitrate = if (lowQuality) 70400 else Int.MAX_VALUE
+        player.trackSelectionParameters = player.trackSelectionParameters
+            .buildUpon()
+            .setMaxAudioBitrate(maxBitrate)
+            .build()
     }
 
     /**
@@ -204,6 +205,7 @@ class PlayerService : MediaLibraryService() {
                 connectionResult.availableSessionCommands.buildUpon()
 
             builder.add(SessionCommand(Keys.SET_TIMER, Bundle.EMPTY))
+            builder.add(SessionCommand(Keys.SET_AUDIO_QUALITY, Bundle.EMPTY))
             return MediaSession.ConnectionResult.accept(
                 builder.build(),
                 connectionResult.availablePlayerCommands
@@ -217,7 +219,16 @@ class PlayerService : MediaLibraryService() {
             args: Bundle
         ): ListenableFuture<SessionResult> {
             when (customCommand.customAction) {
-                Keys.SET_TIMER -> sleepTimerManager.setTimer(args.getLong("time"))
+                Keys.SET_TIMER -> {
+                    sleepTimerManager.setTimer(args.getLong("time"))
+                    return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+                }
+                Keys.SET_AUDIO_QUALITY -> {
+                    val lowQuality = args.getBoolean("lowQuality")
+                    Settings.lowQualityAudio = lowQuality
+                    applyAudioQuality(lowQuality)
+                    return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+                }
             }
             return super.onCustomCommand(session, controller, customCommand, args)
         }

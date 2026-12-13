@@ -29,3 +29,9 @@ fun MediaController.setSleepTimer(time: Long) {
     b.putLong("time", time)
     sendCustomCommand(SessionCommand(Keys.SET_TIMER, Bundle.EMPTY), b)
 }
+
+fun MediaController.setAudioQuality(lowQuality: Boolean) {
+    val b = Bundle()
+    b.putBoolean("lowQuality", lowQuality)
+    sendCustomCommand(SessionCommand(Keys.SET_AUDIO_QUALITY, Bundle.EMPTY), b)
+}
