@@ -62,8 +62,10 @@ class MainActivity : AppCompatActivity(), WebViewCallback {
     // Controller for media playback operations
     private var controllerFuture: ListenableFuture<MediaController>? = null
     private val controller: MediaController?
-        // isDone is true for a cancelled future as well, get() would throw on it
-        get() = controllerFuture?.let { if (it.isDone && !it.isCancelled) it.get() else null }
+        // isDone is true for a cancelled or failed future, get() would throw on it
+        get() = controllerFuture?.let {
+            if (it.isDone && !it.isCancelled) runCatching { it.get() }.getOrNull() else null
+        }
 
     // WebView manager
     private lateinit var webViewManager: WebViewManager
@@ -231,8 +233,7 @@ class MainActivity : AppCompatActivity(), WebViewCallback {
         controllerFuture = null
 
         if (future.isDone && !future.isCancelled) {
-            future.get().removeListener(playerListener)
-            future.get().release()
+            runCatching { future.get().removeListener(playerListener) }
         }
         MediaController.releaseFuture(future)
     }
