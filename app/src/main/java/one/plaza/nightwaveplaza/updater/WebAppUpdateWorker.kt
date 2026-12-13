@@ -4,9 +4,9 @@ import android.content.Context
 import androidx.core.content.pm.PackageInfoCompat
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Request
 import one.plaza.nightwaveplaza.BuildConfig
-import one.plaza.nightwaveplaza.Settings
 import one.plaza.nightwaveplaza.api.ApiClient
 import one.plaza.nightwaveplaza.extensions.calculateSha256
 import timber.log.Timber
@@ -65,6 +65,13 @@ class WebAppUpdateWorker(
         }
     }
 
+    private fun validateBundleUrl(url: String) {
+        val httpUrl = url.toHttpUrlOrNull() ?: throw SecurityException("Invalid update URL")
+        if (httpUrl.scheme != "https" || (httpUrl.host != "plaza.one" && !httpUrl.host.endsWith(".plaza.one"))) {
+            throw SecurityException("Untrusted update URL host: ${httpUrl.host}")
+        }
+    }
+
     /**
      * Download and unzip updated view version
      */
@@ -72,6 +79,8 @@ class WebAppUpdateWorker(
         targetConfig: WebAppVersionConfig,
         context: Context
     ) {
+        validateBundleUrl(targetConfig.viewSrc)
+
         val updatesBaseDir = File(context.filesDir, "updates")
         val targetDir = File(updatesBaseDir, "v${targetConfig.viewVersion}")
         val tempZipFile = File(context.filesDir, "temp_update.zip")
@@ -119,16 +128,26 @@ class WebAppUpdateWorker(
     }
 
     private fun unzip(zipFile: File, targetDir: File) {
+        val canonicalTargetDir = targetDir.canonicalFile
+        val targetPrefix = canonicalTargetDir.path + File.separator
+
         ZipInputStream(zipFile.inputStream()).use { zis ->
             while (true) {
                 val entry = zis.nextEntry ?: break
-                val file = File(targetDir, entry.name)
+                val canonicalFile = File(targetDir, entry.name).canonicalFile
+
+                if (canonicalFile != canonicalTargetDir && !canonicalFile.path.startsWith(targetPrefix)) {
+                    throw SecurityException("Zip entry outside target dir: ${entry.name}")
+                }
 
                 if (entry.isDirectory) {
-                    file.mkdirs()
+                    canonicalFile.mkdirs()
                 } else {
-                    file.parentFile?.mkdirs()
-                    file.outputStream().use { fos -> zis.copyTo(fos) }
+                    if (canonicalFile == canonicalTargetDir) {
+                        throw SecurityException("Invalid zip file entry: ${entry.name}")
+                    }
+                    canonicalFile.parentFile?.mkdirs()
+                    canonicalFile.outputStream().use { fos -> zis.copyTo(fos) }
                 }
             }
         }
