@@ -21,7 +21,7 @@ abstract class FetchAppViewTask @Inject constructor(
 ) : DefaultTask() {
 
     @get:Input abstract val manifestUrl: Property<String>
-    @get:Input abstract val bundleUrl: Property<String>
+    @get:Input abstract val devManifestUrl: Property<String>
     @get:Input abstract val appVersionCode: Property<Int>
     @get:OutputDirectory abstract val assetsDir: DirectoryProperty
 
@@ -30,25 +30,22 @@ abstract class FetchAppViewTask @Inject constructor(
         val outDir = assetsDir.get().asFile
         val zipFile = File(temporaryDir, "view.zip")
 
-        if (bundleUrl.get().isNotEmpty()) {
-            println(">>> [AppView] Downloading dev bundle...")
-            downloadFile(bundleUrl.get(), zipFile)
-            extractAndClean(zipFile, outDir)
-            println(">>> [AppView] Dev bundle embedded.")
+        if (devManifestUrl.get().isNotEmpty()) {
+            println(">>> [AppView] Fetching dev manifest...")
+            val devManifest = fetchManifest(devManifestUrl.get()) ?: return
+            val targetUrl = devManifest["url"] as String
+            val expectedHash = devManifest["sha256"] as String
+            val commit = devManifest["commit"] as? String ?: "unknown"
+
+            println(">>> [AppView] Downloading dev bundle ($commit)...")
+            downloadVerifyAndExtract(targetUrl, expectedHash, zipFile, outDir)
+            println(">>> [AppView] Dev bundle ($commit) successfully embedded.")
             return
-        } else {
-            println(">>> [AppView] Downloading production bundle...")
         }
 
+        println(">>> [AppView] Downloading production bundle...")
         println(">>> [AppView] Fetching version manifest...")
-        val jsonText = try {
-            URI(manifestUrl.get()).toURL().readText()
-        } catch (e: Exception) {
-            println(">>> [AppView] Failed to fetch manifest. Skipping. ($e)")
-            return
-        }
-
-        val manifest = JsonSlurper().parseText(jsonText) as Map<String, Any>
+        val manifest = fetchManifest(manifestUrl.get()) ?: return
         val versions = manifest["versions"] as List<Map<String, Any>>
 
         val targetConfig = versions
@@ -63,10 +60,29 @@ abstract class FetchAppViewTask @Inject constructor(
         val expectedHash = targetConfig["sha256"] as String
 
         println(">>> [AppView] Downloading view version ${targetConfig["view_version"]}...")
-        downloadFile(targetUrl, zipFile)
+        downloadVerifyAndExtract(targetUrl, expectedHash, zipFile, outDir)
+        println(">>> [AppView] Version ${targetConfig["view_version"]} successfully embedded.")
+    }
+
+    private fun fetchManifest(url: String): Map<String, Any>? {
+        val jsonText = try {
+            URI(url).toURL().readText()
+        } catch (e: Exception) {
+            println(">>> [AppView] Failed to fetch manifest. Skipping. ($e)")
+            return null
+        }
+        return JsonSlurper().parseText(jsonText) as Map<String, Any>
+    }
+
+    private fun downloadVerifyAndExtract(
+        url: String,
+        expectedHash: String,
+        zipFile: File,
+        outDir: File
+    ) {
+        downloadFile(url, zipFile)
         verifyHash(zipFile, expectedHash)
         extractAndClean(zipFile, outDir)
-        println(">>> [AppView] Version ${targetConfig["view_version"]} successfully embedded.")
     }
 
     private fun downloadFile(url: String, dest: File) {

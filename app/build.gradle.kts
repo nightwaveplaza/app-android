@@ -35,7 +35,7 @@ android {
         fun String.asConfigValue() = "\"$this\""
         buildConfigField("String", "PLAZA_API", plazaProperties.getProperty("PLAZA_API", "").asConfigValue())
         buildConfigField("String", "PLAZA_URL_OVERRIDE", plazaProperties.getProperty("PLAZA_URL_OVERRIDE", "").asConfigValue())
-        buildConfigField("String", "VIEW_MANIFEST_URL", "\"https://akai.plaza.one/app-view/manifest-android.json\"")
+        buildConfigField("String", "VIEW_MANIFEST_URL", "\"https://assets.plaza.one/app/manifest-android.json\"")
 
         manifestPlaceholders += mapOf(
             "sentryDsn" to plazaProperties.getProperty("SENTRY_DSN", "")
@@ -161,11 +161,11 @@ tasks.register("createReleaseTag") {
 
 tasks.register<FetchAppViewTask>("fetchAndEmbedView") {
     if (project.hasProperty("dev")) {
-        bundleUrl.set("https://akai.plaza.one/app-view/dev/build-mobile-snapshot.zip")
+        devManifestUrl.set("https://assets.plaza.one/app/dev-manifest.json")
     } else {
-        bundleUrl.set("")
+        devManifestUrl.set("")
     }
-    manifestUrl.set("https://akai.plaza.one/app-view/manifest-android.json")
+    manifestUrl.set("https://assets.plaza.one/app/manifest-android.json")
     appVersionCode.set(android.defaultConfig.versionCode ?: 1)
     assetsDir.set(layout.projectDirectory.dir("src/main/assets/www"))
 
