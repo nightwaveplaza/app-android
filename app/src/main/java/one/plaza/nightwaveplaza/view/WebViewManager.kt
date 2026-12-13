@@ -5,6 +5,7 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.net.Uri
 import android.view.View
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
@@ -13,6 +14,7 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
+import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.coroutineScope
@@ -191,24 +193,24 @@ class WebViewManager(
             view: WebView,
             request: WebResourceRequest
         ): Boolean {
-            // Allow loading any URL in debug mode
-            if (BuildConfig.DEBUG) {
+            if (!request.isForMainFrame) {
+                return false
+            }
+
+            val url = request.url
+            if (url.toString() == "about:blank" || isInternalUrl(url)) {
                 return false
             }
 
             // Open external links in browser
-            return if (!request.url.toString().startsWith("https://appassets.androidplatform.net")) {
-                try {
-                    view.context.startActivity(Intent(Intent.ACTION_VIEW, request.url))
-                } catch (_: ActivityNotFoundException) {
-                    // device can have no browser at all: removed, disabled or blocked by policy
-                    Toast.makeText(view.context, R.string.no_app_to_open_link, Toast.LENGTH_SHORT)
-                        .show()
-                }
-                true
-            } else {
-                false
+            try {
+                view.context.startActivity(Intent(Intent.ACTION_VIEW, url))
+            } catch (_: ActivityNotFoundException) {
+                // Device can have no browser at all: removed, disabled or blocked by policy
+                Toast.makeText(view.context, R.string.no_app_to_open_link, Toast.LENGTH_SHORT)
+                    .show()
             }
+            return true
         }
 
         override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
@@ -237,4 +239,34 @@ class WebViewManager(
         }
     }
 
+    private fun isInternalUrl(url: Uri): Boolean {
+        if (url.scheme.equals("https", ignoreCase = true) &&
+            url.host.equals(APP_ASSETS_HOST, ignoreCase = true)
+        ) {
+            return true
+        }
+
+        // Keep navigation inside WebView when pointing at a local dev server via PLAZA_URL_OVERRIDE
+        val overrideUrl = BuildConfig.PLAZA_URL_OVERRIDE
+        if (overrideUrl.isNotEmpty()) {
+            val overrideUri = overrideUrl.toUri()
+            return overrideUri.host != null &&
+                url.scheme.equals(overrideUri.scheme, ignoreCase = true) &&
+                url.host.equals(overrideUri.host, ignoreCase = true) &&
+                effectivePort(url) == effectivePort(overrideUri)
+        }
+
+        return false
+    }
+
+    private fun effectivePort(uri: Uri): Int = when {
+        uri.port != -1 -> uri.port
+        uri.scheme.equals("https", ignoreCase = true) -> 443
+        uri.scheme.equals("http", ignoreCase = true) -> 80
+        else -> -1
+    }
+
+    private companion object {
+        private const val APP_ASSETS_HOST = "appassets.androidplatform.net"
+    }
 }

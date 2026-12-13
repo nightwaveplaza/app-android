@@ -33,7 +33,7 @@ Local config `plaza.properties` (repo root, gitignored):
 - `SENTRY_DSN` — Sentry DSN injected into `AndroidManifest.xml`.
 
 Build types (`app/build.gradle.kts`):
-- `debug` — OTA updates disabled (`VIEW_MANIFEST_URL` is empty), WebView debugging enabled, `shouldOverrideUrlLoading` allows any URL.
+- `debug` — OTA updates disabled (`VIEW_MANIFEST_URL` is empty), WebView debugging enabled.
 - `release` — R8 minification and resource shrinking enabled (`app/proguard-rules.pro` sets `-dontobfuscate`).
 - `beta` — inherits `release` config, OTA disabled.
 
