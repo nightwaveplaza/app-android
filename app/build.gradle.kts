@@ -19,7 +19,7 @@ android {
 
     defaultConfig {
         applicationId = "one.plaza.nightwaveplaza"
-        minSdk = 23
+        minSdk = 24
         targetSdk = 37
         versionCode = 255
         versionName = "26.8.2"
@@ -96,28 +96,28 @@ android {
 }
 
 dependencies {
-    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
     implementation("com.google.android.material:material:1.14.0")
     implementation("androidx.activity:activity-ktx:1.13.0")
-    implementation("androidx.appcompat:appcompat:1.7.1")
-    implementation("androidx.core:core-ktx:1.19.0")
-    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.11.0")
+    implementation("androidx.appcompat:appcompat:1.8.0")
+    implementation("androidx.core:core-ktx:1.19.1")
+    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.11.1")
     implementation("androidx.preference:preference-ktx:1.2.1")
     implementation("androidx.core:core-splashscreen:1.2.0")
-    implementation("androidx.work:work-runtime-ktx:2.11.2")
+    implementation("androidx.work:work-runtime-ktx:2.12.0")
 
-    implementation("androidx.media3:media3-exoplayer:1.10.1")
-    implementation("androidx.media3:media3-session:1.10.1")
-    implementation("androidx.media3:media3-exoplayer-hls:1.10.1")
+    implementation("androidx.media3:media3-exoplayer:1.11.1")
+    implementation("androidx.media3:media3-session:1.11.1")
+    implementation("androidx.media3:media3-exoplayer-hls:1.11.1")
 
-    implementation("com.squareup.okhttp3:okhttp:5.4.0")
-    implementation("androidx.webkit:webkit:1.15.0")
+    implementation("com.squareup.okhttp3:okhttp:5.5.1")
+    implementation("androidx.webkit:webkit:1.18.0")
 
-    implementation("com.github.bumptech.glide:glide:5.0.9")
+    implementation("com.github.bumptech.glide:glide:5.0.10")
 
     implementation("com.jakewharton.timber:timber:5.0.1")
-    implementation("io.sentry:sentry-android:8.51.0")
+    implementation("io.sentry:sentry-android:8.68.0")
     //debugImplementation "com.squareup.leakcanary:leakcanary-android:2.14"
 }
 
