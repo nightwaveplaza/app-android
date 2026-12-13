@@ -13,9 +13,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.annotation.ColorInt
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
-import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.graphics.toColorInt
-import androidx.core.os.LocaleListCompat
 import androidx.core.view.GravityCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -34,7 +32,6 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import com.bumptech.glide.Glide
-import com.bumptech.glide.RequestManager
 import com.bumptech.glide.load.resource.drawable.DrawableTransitionOptions.withCrossFade
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.MoreExecutors
@@ -48,7 +45,6 @@ import one.plaza.nightwaveplaza.updater.WebAppUpdateWorker
 import one.plaza.nightwaveplaza.view.WebViewCallback
 import one.plaza.nightwaveplaza.view.WebViewManager
 import timber.log.Timber
-import java.util.Locale
 import java.util.concurrent.TimeUnit
 
 /**
@@ -72,7 +68,6 @@ class MainActivity : AppCompatActivity(), WebViewCallback {
 
     // ImageViewer and backgrounds
     private var backgroundImageSrc = "solid"
-    private var glideRequestManager: RequestManager? = null
 
     private var appIsReady = false
     private var noInternetDialog: AlertDialog? = null
@@ -94,8 +89,6 @@ class MainActivity : AppCompatActivity(), WebViewCallback {
             return
         }
         setContentView(binding.root)
-
-        glideRequestManager = Glide.with(this)
 
         // WebView initialization
         webViewManager = WebViewManager(
@@ -288,26 +281,6 @@ class MainActivity : AppCompatActivity(), WebViewCallback {
     }
 
     /**
-     * Apply language setting and update app locale
-     */
-    private fun setLanguage(lang: String) {
-        val locale = parseJsLocale(lang)
-        val tag = locale.toLanguageTag()
-        if (Settings.language == tag) return
-
-        Settings.language = tag
-        AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(tag))
-    }
-
-    fun parseJsLocale(jsLocale: String): Locale {
-        return when (jsLocale.lowercase()) {
-            "zh-hant", "zh-tw", "zh-hk" -> Locale.TRADITIONAL_CHINESE
-            "zh-hans", "zh-cn" -> Locale.SIMPLIFIED_CHINESE
-            else -> Locale.forLanguageTag(jsLocale)
-        }
-    }
-
-    /**
      * Update WebView with current playback state
      */
     private fun pushPlaybackState() {
@@ -393,11 +366,6 @@ class MainActivity : AppCompatActivity(), WebViewCallback {
 
     override fun onSetAudioQuality(lowQuality: Boolean) {
         lifecycleScope.launch { controller?.setAudioQuality(lowQuality) }
-    }
-
-    override fun onSetLanguage(lang: String) {
-        // todo remove call
-        // lifecycleScope.launch { setLanguage(lang) }
     }
 
     override fun onSetThemeColor(color: String) {

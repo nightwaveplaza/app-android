@@ -1,7 +1,6 @@
 package one.plaza.nightwaveplaza
 
 import one.plaza.nightwaveplaza.helpers.StorageHelper
-import java.util.Locale
 import kotlin.properties.ReadWriteProperty
 import kotlin.reflect.KProperty
 
@@ -28,6 +27,5 @@ object Settings {
     var userToken       by preference("UserToken") { "" }
     var fullScreen      by preference("Fullscreen") { false }
     var lowQualityAudio by preference("AudioLowQuality") { false }
-    var language        by preference("Language") { Locale.getDefault().language }
     var themeColor      by preference("ThemeColor") { DEFAULT_THEME_COLOR }
 }

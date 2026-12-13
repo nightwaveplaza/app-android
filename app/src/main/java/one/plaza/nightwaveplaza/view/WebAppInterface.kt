@@ -59,9 +59,9 @@ class WebAppInterface(private val callback: WebViewCallback) {
         return "${BuildConfig.VERSION_NAME}-${BuildConfig.VERSION_CODE}"
     }
 
+    // Kept as a no-op stub for compatibility with older web bundles
     @JavascriptInterface
     fun setLanguage(lang: String) {
-        callback.onSetLanguage(lang)
     }
 
     @JavascriptInterface
