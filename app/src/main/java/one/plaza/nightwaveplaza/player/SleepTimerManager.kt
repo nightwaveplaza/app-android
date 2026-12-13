@@ -48,11 +48,12 @@ class SleepTimerManager(private val onStopPlayback: () -> Unit) {
             private val timerStartTime = SystemClock.elapsedRealtime()
 
             override fun onFinish() {
-                if (SystemClock.elapsedRealtime() - timerStartTime >= durationMs) {
+                val shouldStop = SystemClock.elapsedRealtime() - timerStartTime >= durationMs
+                resetState()
+                if (shouldStop) {
                     Timber.d("Sleep timer finished")
                     onStopPlayback()
                 }
-                resetState()
             }
 
             override fun onTick(millisUntilFinished: Long) {

@@ -244,8 +244,6 @@ class PlayerService : MediaLibraryService() {
             Settings.isPlaying = isPlaying
             if (isPlaying) {
                 syncManager.fetchAndUpdate(serviceScope)
-            } else {
-                sleepTimerManager.cancelTimer()
             }
         }
 
