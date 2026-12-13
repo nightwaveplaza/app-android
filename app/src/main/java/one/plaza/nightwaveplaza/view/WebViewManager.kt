@@ -79,7 +79,13 @@ class WebViewManager(
             domStorageEnabled = true
             blockNetworkImage = false
             loadsImagesAutomatically = true
-            cacheMode = WebSettings.LOAD_NO_CACHE
+            allowFileAccess = false
+            allowContentAccess = false
+            cacheMode = if (BuildConfig.PLAZA_URL_OVERRIDE.isNotEmpty()) {
+                WebSettings.LOAD_NO_CACHE
+            } else {
+                WebSettings.LOAD_DEFAULT
+            }
         }
 
         webView.apply {
