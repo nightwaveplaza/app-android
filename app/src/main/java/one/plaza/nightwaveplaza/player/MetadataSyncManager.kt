@@ -6,8 +6,11 @@ import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaLibraryService
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -22,9 +25,14 @@ class MetadataSyncManager(
     private val sessionBuilder: () -> MediaLibraryService.MediaLibrarySession? // Lazy getting session
 ) {
     private val mutex = Mutex()
+    private var syncJob: Job? = null
 
     private var appliedArtist: String? = null
     private var appliedTitle: String? = null
+
+    private companion object {
+        val retryDelaysMs = longArrayOf(2_000L, 5_000L, 10_000L)
+    }
 
     /**
      * Entry point for player metadata changes, which is what signals a new song on the stream
@@ -41,27 +49,43 @@ class MetadataSyncManager(
     }
 
     fun fetchAndUpdate(scope: CoroutineScope) {
-        scope.launch(Dispatchers.IO) {
-            mutex.withLock {
-                runCatching {
-                    val status = ApiClient.getStatus()
-                    if (status.song.id.isEmpty()) return@runCatching
+        syncJob?.cancel()
+        syncJob = scope.launch(Dispatchers.IO) {
+            for (attempt in 0..retryDelaysMs.size) {
+                if (attempt > 0) {
+                    delay(retryDelaysMs[attempt - 1])
+                    val stillPlaying = withContext(Dispatchers.Main) { player.isPlaying }
+                    if (!stillPlaying) return@launch
+                }
 
-                    withContext(Dispatchers.Main) {
-                        val serverTimeMs = status.updatedAt * 1000L
-                        val networkDelayMs = System.currentTimeMillis() - serverTimeMs
-                        val safeDelay = if (networkDelayMs > 0) networkDelayMs else 0L
+                val succeeded = mutex.withLock {
+                    try {
+                        val status = ApiClient.getStatus()
+                        if (status.song.id.isEmpty()) return@withLock true
 
-                        wrapper.positionTracker.apply {
-                            position = (status.position * 1000L) + safeDelay
-                            length = status.song.length * 1000L
-                            localUpdatedAt = SystemClock.elapsedRealtime()
+                        withContext(Dispatchers.Main) {
+                            val serverTimeMs = status.updatedAt * 1000L
+                            val networkDelayMs = System.currentTimeMillis() - serverTimeMs
+                            val safeDelay = if (networkDelayMs > 0) networkDelayMs else 0L
+
+                            wrapper.positionTracker.apply {
+                                position = (status.position * 1000L) + safeDelay
+                                length = status.song.length * 1000L
+                                localUpdatedAt = SystemClock.elapsedRealtime()
+                            }
+
+                            updateMediaItem(status.song)
+                            forceSessionUpdate()
                         }
-
-                        updateMediaItem(status.song)
-                        forceSessionUpdate()
+                        true
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Timber.e(e, "API sync failed (attempt ${attempt + 1})")
+                        false
                     }
-                }.onFailure { Timber.e(it, "API sync failed") }
+                }
+                if (succeeded) return@launch
             }
         }
     }
