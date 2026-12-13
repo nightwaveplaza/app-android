@@ -38,22 +38,15 @@ jobs:
         run: |
           TAG_NAME="${{ github.ref_name }}"
           APP_VERSION="${{ env.version_name }}"
-          
-          if [[ "$TAG_NAME" == *-dev* ]]; then
-            echo "IS_DEV=true" >> $GITHUB_ENV
-            EXPECTED_TAG="v${APP_VERSION}-dev"
-          else
-            echo "IS_DEV=false" >> $GITHUB_ENV
-            EXPECTED_TAG="v${APP_VERSION}"
-          fi
-          
+          EXPECTED_TAG="v${APP_VERSION}"
+
           if [ "$TAG_NAME" != "$EXPECTED_TAG" ]; then
             echo "::error::Tag name ($TAG_NAME) does not match expected tag ($EXPECTED_TAG) based on App version ($APP_VERSION)!"
             exit 1
           fi
-          
-          echo "APK_VERSION=${TAG_NAME#v}" >> $GITHUB_ENV
-          echo "Tag verified. Building for version: $APK_VERSION (Dev Mode: $IS_DEV)"
+
+          echo "APK_VERSION=${APP_VERSION}" >> $GITHUB_ENV
+          echo "Tag verified. Building for version: $APK_VERSION"
 
       - name: Checkout keystore repo
         uses: actions/checkout@v4
@@ -90,7 +83,7 @@ jobs:
           name: Release ${{ env.APK_VERSION }}
           files: app/build/outputs/apk/release/NightwavePlaza-${{ env.APK_VERSION }}.apk
           draft: false
-          prerelease: ${{ env.IS_DEV == 'true' }}
+          prerelease: false
           generate_release_notes: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

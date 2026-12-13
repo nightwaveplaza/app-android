@@ -93,6 +93,11 @@ android {
             enableSplit = false
         }
     }
+
+    lint {
+        // Translations are managed via Crowdin and may lag behind default strings
+        warning += "MissingTranslation"
+    }
 }
 
 dependencies {
@@ -129,34 +134,23 @@ java {
 
 tasks.register("printVersionName") {
     val vName = android.defaultConfig.versionName ?: "unknown"
-    val vCode = android.defaultConfig.versionCode ?: 0
 
     doLast {
-        println("$vName-b$vCode")
+        println(vName)
     }
 }
 
-tasks.register("createReleaseTag") {
-    val vName = android.defaultConfig.versionName ?: "unknown"
-    val vCode = android.defaultConfig.versionCode ?: 0
-    val isDev = project.hasProperty("dev")
-
-    doLast {
-        val versionName = "$vName-b$vCode"
-        val suffix = if (isDev) "-dev" else ""
-        val tagName = "v${versionName}${suffix}"
-        val tagMessage = if (isDev) "Dev Release $versionName" else "Release $versionName"
-
-        println("Creating tag: ${tagName}...")
-        val process = ProcessBuilder(listOf("git", "tag", "-a", tagName, "-m", tagMessage)).start()
-        process.waitFor()
-        if (process.exitValue() == 0) {
-            println("Tag $tagName created.")
-        } else {
-            val errorText = process.errorStream.bufferedReader().use { it.readText() }
-            println("Error creating tag: $errorText")
-        }
-    }
+tasks.register<ReleaseTask>("release") {
+    group = "publishing"
+    description = "Verify repository state, run checks, and create/push a release tag"
+    appVersionName.set(android.defaultConfig.versionName ?: "")
+    appVersionCode.set(android.defaultConfig.versionCode ?: 0)
+    dryRun.set(providers.gradleProperty("dryRun").map { it.isEmpty() || it.equals("true", ignoreCase = true) }.orElse(false))
+    yes.set(providers.gradleProperty("yes").map { it.isEmpty() || it.equals("true", ignoreCase = true) }.orElse(false))
+    skipChecks.set(providers.gradleProperty("skipChecks").map { it.isEmpty() || it.equals("true", ignoreCase = true) }.orElse(false))
+    repoDir.set(rootProject.layout.projectDirectory)
+    notCompatibleWithConfigurationCache("Release task runs interactive git commands")
+    outputs.upToDateWhen { false }
 }
 
 tasks.register<FetchAppViewTask>("fetchAndEmbedView") {

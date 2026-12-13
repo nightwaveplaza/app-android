@@ -18,8 +18,8 @@ Single Gradle module `:app`, package `one.plaza.nightwaveplaza`. `minSdk = 24`, 
 ./gradlew bundleRelease            # Release AAB
 ./gradlew fetchAndEmbedView        # Download production web UI bundle into app/src/main/assets/www
 ./gradlew fetchAndEmbedView -Pdev    # Download dev snapshot bundle instead
-./gradlew printVersionName         # Prints e.g. 26.8.2-b255
-./gradlew createReleaseTag         # Creates git tag v<version> (-Pdev for -dev tag)
+./gradlew printVersionName         # Prints e.g. 26.8.2
+./gradlew release                  # Run checks, create & push v<version> tag (-PdryRun, -Pyes, -PskipChecks)
 ```
 
 - **Verification:** There are no unit or instrumented tests in the project. After making changes, verify with `./gradlew assembleDebug` and `./gradlew lint`.
@@ -82,4 +82,4 @@ Two delivery paths for the web UI bundle (matching `app-plaza` mobile OTA builds
 
 ## CI / Release
 
-`.github/workflows/android.yml` triggers on `v*` tags: sets up JDK 21, verifies the tag matches `printVersionName` (`v<version>` or `v<version>-dev` prerelease), checks out the keystore repo into `app/keystore`, writes `plaza.properties` from secrets, runs `fetchAndEmbedView`, `assembleRelease`, and `bundleRelease`, and publishes `NightwavePlaza-<version>.apk` to GitHub Releases. Version bumps are made in `app/build.gradle.kts` (`versionCode` / `versionName`).
+`.github/workflows/android.yml` triggers on `v*` tags: sets up JDK 21, verifies the tag matches `printVersionName` (`v<version>`), checks out the keystore repo into `app/keystore`, writes `plaza.properties` from secrets, runs `fetchAndEmbedView`, `assembleRelease`, and `bundleRelease`, and publishes `NightwavePlaza-<version>.apk` to GitHub Releases. Version bumps are made in `app/build.gradle.kts` (`versionCode` / `versionName`).

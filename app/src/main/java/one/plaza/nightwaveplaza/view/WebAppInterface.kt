@@ -56,7 +56,7 @@ class WebAppInterface(private val callback: WebViewCallback) {
 
     @JavascriptInterface
     fun getAppVersion(): String {
-        return "${BuildConfig.VERSION_NAME}-${BuildConfig.VERSION_CODE}"
+        return BuildConfig.VERSION_NAME
     }
 
     // Kept as a no-op stub for compatibility with older web bundles
