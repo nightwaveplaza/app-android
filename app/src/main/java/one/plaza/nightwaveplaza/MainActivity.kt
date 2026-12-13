@@ -370,6 +370,10 @@ class MainActivity : AppCompatActivity(), WebViewCallback {
         }
     }
 
+    override fun onStopAudio() {
+        lifecycleScope.launch { controller?.pause() }
+    }
+
     override fun onSetBackground(backgroundSrc: String) {
         backgroundImageSrc = backgroundSrc
         loadBackground()

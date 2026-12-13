@@ -15,7 +15,7 @@ class WebAppInterface(private val callback: WebViewCallback) {
 
     @JavascriptInterface
     fun stopAudio() {
-        callback.onPlayAudio()
+        callback.onStopAudio()
     }
 
     @JavascriptInterface

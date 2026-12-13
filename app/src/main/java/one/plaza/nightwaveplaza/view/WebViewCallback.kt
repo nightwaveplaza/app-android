@@ -5,6 +5,7 @@ interface WebViewCallback {
     fun onWebViewLoadFail()
 
     fun onPlayAudio()
+    fun onStopAudio()
     fun onSetBackground(backgroundSrc: String)
     fun onToggleFullscreen()
     fun onSetSleepTimer(sleepTime: Long)
