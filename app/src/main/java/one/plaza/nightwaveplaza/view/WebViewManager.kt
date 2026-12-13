@@ -19,6 +19,7 @@ import androidx.lifecycle.coroutineScope
 import androidx.media3.common.util.UnstableApi
 import androidx.webkit.WebViewAssetLoader
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import one.plaza.nightwaveplaza.BuildConfig
@@ -38,6 +39,8 @@ class WebViewManager(
     private val lifecycle: Lifecycle,
 ) {
     private var isLoaded = false
+    private var loadInterrupted = false
+    private var loadJob: Job? = null
     private val webViewClient = InternalWebViewClient()
 
     private val webAppRouter = WebAppAssetResolver(webView.context)
@@ -48,13 +51,22 @@ class WebViewManager(
      */
     private val lifeCycleObserver = LifecycleEventObserver { _, event ->
         when (event) {
-            Lifecycle.Event.ON_START -> {
+            Lifecycle.Event.ON_RESUME -> {
                 webView.onResume()
+                if (loadInterrupted && !isLoaded) {
+                    loadInterrupted = false
+                    load()
+                }
                 emitEvent("app:start", "null")
             }
             Lifecycle.Event.ON_PAUSE -> {
                 emitEvent("app:stop", "null")
-                if (!isLoaded) webView.stopLoading() else webView.onPause()
+                if (!isLoaded) {
+                    loadJob?.cancel()
+                    webView.stopLoading()
+                    loadInterrupted = true
+                }
+                webView.onPause()
             }
             Lifecycle.Event.ON_DESTROY -> destroy()
             else -> {}
@@ -108,13 +120,15 @@ class WebViewManager(
      */
     fun load() {
         Timber.d("Load WebView")
+        loadInterrupted = false
+        loadJob?.cancel()
 
         if (BuildConfig.PLAZA_URL_OVERRIDE.isNotEmpty()) {
             webView.loadUrl(BuildConfig.PLAZA_URL_OVERRIDE)
             return
         }
 
-        lifecycle.coroutineScope.launch(Dispatchers.IO) {
+        loadJob = lifecycle.coroutineScope.launch(Dispatchers.IO) {
             val urlToLoad = webAppRouter.resolveEntryPointUrl()
 
             withContext(Dispatchers.Main) {
@@ -127,6 +141,8 @@ class WebViewManager(
     }
 
     fun destroy() {
+        loadJob?.cancel()
+        loadJob = null
         isLoaded = false
         webView.apply {
             removeJavascriptInterface("AndroidInterface")
@@ -203,7 +219,9 @@ class WebViewManager(
         override fun onPageFinished(view: WebView, url: String) {
             super.onPageFinished(view, url)
             Timber.d("onPageFinished")
-            onWebViewLoaded()
+            if (url != "about:blank") {
+                onWebViewLoaded()
+            }
         }
 
         override fun onReceivedError(

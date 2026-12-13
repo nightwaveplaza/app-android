@@ -72,6 +72,7 @@ class MainActivity : AppCompatActivity(), WebViewCallback {
     private var glideRequestManager: RequestManager? = null
 
     private var appIsReady = false
+    private var noInternetDialog: AlertDialog? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -182,10 +183,8 @@ class MainActivity : AppCompatActivity(), WebViewCallback {
 
     override fun onDestroy() {
         super.onDestroy()
-        // onCreate bails out before inflating when there is no WebView provider
-        if (::binding.isInitialized) {
-            binding.webview.destroy()
-        }
+        noInternetDialog?.dismiss()
+        noInternetDialog = null
     }
 
     // WebView state preservation
@@ -318,7 +317,9 @@ class MainActivity : AppCompatActivity(), WebViewCallback {
      * Show no internet connection dialog
      */
     private fun notifyNoInternet() {
-        AlertDialog.Builder(this)
+        if (isFinishing || isDestroyed || noInternetDialog?.isShowing == true) return
+
+        noInternetDialog = AlertDialog.Builder(this)
             .setTitle("No Connection")
             .setMessage(getString(R.string.no_internet))
             .setCancelable(false)
@@ -328,7 +329,10 @@ class MainActivity : AppCompatActivity(), WebViewCallback {
                 webViewManager.load()
             }
             .create()
-            .show()
+            .apply {
+                setOnDismissListener { noInternetDialog = null }
+                show()
+            }
     }
 
     /**
