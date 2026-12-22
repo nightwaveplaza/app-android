@@ -35,7 +35,7 @@ android {
         fun String.asConfigValue() = "\"$this\""
         buildConfigField("String", "PLAZA_API", plazaProperties.getProperty("PLAZA_API", "").asConfigValue())
         buildConfigField("String", "PLAZA_URL_OVERRIDE", plazaProperties.getProperty("PLAZA_URL_OVERRIDE", "").asConfigValue())
-        buildConfigField("String", "VIEW_MANIFEST_URL", "\"https://assets.plaza.one/app/manifest-android.json\"")
+        buildConfigField("String", "VIEW_MANIFEST_URL", "\"https://updates.plaza.one/manifest-android.json\"")
 
         manifestPlaceholders += mapOf(
             "sentryDsn" to plazaProperties.getProperty("SENTRY_DSN", "")
@@ -155,11 +155,11 @@ tasks.register<ReleaseTask>("release") {
 
 tasks.register<FetchAppViewTask>("fetchAndEmbedView") {
     if (project.hasProperty("dev")) {
-        devManifestUrl.set("https://assets.plaza.one/app/dev-manifest.json")
+        devManifestUrl.set("https://updates.plaza.one/dev-manifest.json")
     } else {
         devManifestUrl.set("")
     }
-    manifestUrl.set("https://assets.plaza.one/app/manifest-android.json")
+    manifestUrl.set("https://updates.plaza.one/manifest-android.json")
     appVersionCode.set(android.defaultConfig.versionCode ?: 1)
     assetsDir.set(layout.projectDirectory.dir("src/main/assets/www"))
 
