@@ -43,10 +43,12 @@
             android:name=".PlayerService"
             android:foregroundServiceType="mediaPlayback"
             android:enabled="true"
-            android:exported="false">
+            android:exported="true">
             <intent-filter>
-                <action android:name="androidx.media3.session.MediaSessionService"/>
-                <action android:name="android.media.browse.MediaBrowserService"/>
+                <action android:name="androidx.media3.session.MediaLibraryService" />
+                <action android:name="androidx.media3.session.MediaSessionService" />
+                <action android:name="android.media.browse.MediaBrowserService" />
+                <action android:name="android.intent.action.MEDIA_BUTTON" />
                 <action android:name="one.plaza.nightwaveplaza.START_PLAYER_SERVICE" />
             </intent-filter>
         </service>
@@ -61,7 +63,7 @@
         </service>
 
         <receiver
-            android:name=".player.CustomButtonReceiver"
+            android:name="androidx.media3.session.MediaButtonReceiver"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MEDIA_BUTTON" />

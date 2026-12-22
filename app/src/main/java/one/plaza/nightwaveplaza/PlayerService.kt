@@ -20,7 +20,6 @@ import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaSession
 import androidx.media3.session.SessionCommand
-import androidx.media3.session.SessionCommands
 import androidx.media3.session.SessionResult
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
@@ -28,6 +27,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import one.plaza.nightwaveplaza.extensions.prepareUri
 import one.plaza.nightwaveplaza.helpers.Keys
 import one.plaza.nightwaveplaza.helpers.Utils
 import one.plaza.nightwaveplaza.player.LiveStreamWrapper
@@ -60,9 +60,7 @@ class PlayerService : MediaLibraryService() {
 
         // Create wrappers and managers
         liveWrapper = LiveStreamWrapper(player)
-        syncManager = MetadataSyncManager(player, liveWrapper) {
-            if (!isSessionReleased) mediaLibrarySession else null
-        }
+        syncManager = MetadataSyncManager(player, liveWrapper)
         sleepTimerManager = SleepTimerManager {
             // what to do on sleep timer
             if (player.isPlaying) player.stop()
@@ -104,6 +102,7 @@ class PlayerService : MediaLibraryService() {
 
     override fun onDestroy() {
         super.onDestroy()
+        syncManager.stopPolling()
         serviceScope.cancel()
         sleepTimerManager.cancelTimer()
         closePlayer()
@@ -195,20 +194,24 @@ class PlayerService : MediaLibraryService() {
      * Handles custom commands from clients, especially sleep timer controls
      */
     private inner class CustomMediaLibrarySessionCallback : MediaLibrarySession.Callback {
-        override fun onConnect(
+        override fun onConnectAsync(
             session: MediaSession,
             controller: MediaSession.ControllerInfo
-        ): MediaSession.ConnectionResult {
-            val connectionResult: MediaSession.ConnectionResult =
-                super.onConnect(session, controller)
-            val builder: SessionCommands.Builder =
-                connectionResult.availableSessionCommands.buildUpon()
-
-            builder.add(SessionCommand(Keys.SET_TIMER, Bundle.EMPTY))
-            builder.add(SessionCommand(Keys.SET_AUDIO_QUALITY, Bundle.EMPTY))
-            return MediaSession.ConnectionResult.accept(
-                builder.build(),
-                connectionResult.availablePlayerCommands
+        ): ListenableFuture<MediaSession.ConnectionResult> {
+            val defaultResult = MediaSession.ConnectionResult
+                .AcceptedResultBuilder(session, controller)
+                .build()
+            val sessionCommands = defaultResult.availableSessionCommands.buildUpon().apply {
+                if (controller.isTrusted) {
+                    add(SessionCommand(Keys.SET_TIMER, Bundle.EMPTY))
+                    add(SessionCommand(Keys.SET_AUDIO_QUALITY, Bundle.EMPTY))
+                }
+            }.build()
+            return Futures.immediateFuture(
+                MediaSession.ConnectionResult.accept(
+                    sessionCommands,
+                    defaultResult.availablePlayerCommands
+                )
             )
         }
 
@@ -233,6 +236,20 @@ class PlayerService : MediaLibraryService() {
             return super.onCustomCommand(session, controller, customCommand, args)
         }
 
+        override fun onPlaybackResumption(
+            mediaSession: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            isForPlayback: Boolean
+        ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
+            return Futures.immediateFuture(
+                MediaSession.MediaItemsWithStartPosition(
+                    listOf(prepareUri()),
+                    0,
+                    C.TIME_UNSET
+                )
+            )
+        }
+
     }
 
     /**
@@ -243,7 +260,10 @@ class PlayerService : MediaLibraryService() {
             super.onIsPlayingChanged(isPlaying)
             Settings.isPlaying = isPlaying
             if (isPlaying) {
-                syncManager.fetchAndUpdate(serviceScope)
+                syncManager.startPolling(serviceScope)
+            } else {
+                liveWrapper.positionTracker.freezePosition()
+                syncManager.stopPolling()
             }
         }
 

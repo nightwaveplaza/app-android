@@ -3,6 +3,7 @@ package one.plaza.nightwaveplaza.extensions
 import android.content.Context
 import android.os.Bundle
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionCommand
 import one.plaza.nightwaveplaza.helpers.Keys
@@ -19,9 +20,16 @@ fun MediaController.play(context: Context) {
 fun prepareUri(): MediaItem {
     return MediaItem.Builder()
         .setMediaId("nightwave_live_stream")
-        .setUri("https://radio.plaza.one/hls.m3u8").setLiveConfiguration(
-        MediaItem.LiveConfiguration.Builder().setMaxOffsetMs(5000).build()
-    ).build()
+        .setUri("https://radio.plaza.one/hls.m3u8")
+        .setMediaMetadata(
+            MediaMetadata.Builder()
+                .setTitle("Nightwave Plaza")
+                .build()
+        )
+        .setLiveConfiguration(
+            MediaItem.LiveConfiguration.Builder().setMaxOffsetMs(5000).build()
+        )
+        .build()
 }
 
 fun MediaController.setSleepTimer(time: Long) {
