@@ -21,8 +21,9 @@ inline fun <reified T> preference(
 
 object Settings {
     const val DEFAULT_THEME_COLOR = "#c0c0c0"
+    const val KEY_SLEEP_TARGET_TIME = "sleepTargetTimer"
 
-    var sleepTargetTime by preference("sleepTargetTimer") { 0L }
+    var sleepTargetTime by preference(KEY_SLEEP_TARGET_TIME) { 0L }
     var userToken       by preference("UserToken") { "" }
     var fullScreen      by preference("Fullscreen") { false }
     var lowQualityAudio by preference("AudioLowQuality") { false }

@@ -1,6 +1,7 @@
 package one.plaza.nightwaveplaza
 
 import android.content.ComponentName
+import android.content.SharedPreferences
 import android.content.res.Configuration
 import android.media.AudioManager
 import android.os.Build
@@ -42,6 +43,7 @@ import one.plaza.nightwaveplaza.extensions.startPlayback
 import one.plaza.nightwaveplaza.extensions.setAudioQuality
 import one.plaza.nightwaveplaza.extensions.setSleepTimer
 import one.plaza.nightwaveplaza.extensions.toColorIntOrNull
+import one.plaza.nightwaveplaza.helpers.StorageHelper
 import one.plaza.nightwaveplaza.updater.WebAppUpdateWorker
 import one.plaza.nightwaveplaza.view.WebViewCallback
 import one.plaza.nightwaveplaza.view.WebViewManager
@@ -80,6 +82,14 @@ class MainActivity : AppCompatActivity(), WebViewCallback {
     }
 
     private var lastEmittedPlaybackState: UiPlaybackState? = null
+    private var lastEmittedSleepTime: Long? = null
+
+    // Kept as a field because SharedPreferences holds listeners weakly
+    private val sleepPrefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == Settings.KEY_SLEEP_TARGET_TIME) {
+            runOnUiThread { pushSleepTime() }
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -166,12 +176,15 @@ class MainActivity : AppCompatActivity(), WebViewCallback {
      */
     override fun onStart() {
         super.onStart()
+        StorageHelper.prefs.registerOnSharedPreferenceChangeListener(sleepPrefsListener)
         initializeController()
         Timber.d("Lifecycle: onStart")
     }
 
     override fun onStop() {
         super.onStop()
+        StorageHelper.prefs.unregisterOnSharedPreferenceChangeListener(sleepPrefsListener)
+        lastEmittedSleepTime = null
         releaseController()
         Timber.d("Lifecycle: onStop")
     }
@@ -308,7 +321,15 @@ class MainActivity : AppCompatActivity(), WebViewCallback {
                 }
             }
         }
-        webViewManager.emitEvent("player:sleeptime", Settings.sleepTargetTime)
+        pushSleepTime(force)
+    }
+
+    private fun pushSleepTime(force: Boolean = false) {
+        val targetTime = Settings.sleepTargetTime
+        if (force || targetTime != lastEmittedSleepTime) {
+            lastEmittedSleepTime = targetTime
+            webViewManager.emitEvent("player:sleeptime", targetTime)
+        }
     }
 
     /**

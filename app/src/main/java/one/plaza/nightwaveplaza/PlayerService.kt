@@ -81,7 +81,7 @@ class PlayerService : MediaLibraryService() {
         // Create wrappers and managers
         liveWrapper = LiveStreamWrapper(player, applicationContext)
         syncManager = MetadataSyncManager(player, liveWrapper, applicationContext)
-        sleepTimerManager = SleepTimerManager {
+        sleepTimerManager = SleepTimerManager(applicationContext, serviceScope) {
             // Pause before stop so playWhenReady is false and reconnect cannot restart playback
             if (player.playWhenReady || player.isPlaying) {
                 player.pause()
@@ -132,7 +132,7 @@ class PlayerService : MediaLibraryService() {
         syncManager.stopPolling()
         cancelReconnect()
         serviceScope.cancel()
-        sleepTimerManager.cancelTimer()
+        sleepTimerManager.release()
         closePlayer()
     }
 
