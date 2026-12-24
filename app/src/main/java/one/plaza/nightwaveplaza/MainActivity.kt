@@ -365,7 +365,7 @@ class MainActivity : AppCompatActivity(), WebViewCallback {
                 if (it.isPlaying || (it.playWhenReady && it.playbackState == Player.STATE_BUFFERING)) {
                     it.pause()
                 } else {
-                    it.startPlayback()
+                    it.startPlayback(this@MainActivity)
                 }
             }
         }

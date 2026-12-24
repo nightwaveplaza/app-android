@@ -1,5 +1,7 @@
 <resources>
     <string name="app_name" translatable="false">Nightwave Plaza</string>
+    <string name="auto_station_subtitle">24/7 Vaporwave Radio</string>
+    <string name="auto_radio_tab">Radio</string>
     <string name="ratings">Ratings</string>
     <string name="start_label" translatable="false">Nightwave Plaza Second Edition</string>
     <string name="my_profile">My Profile</string>

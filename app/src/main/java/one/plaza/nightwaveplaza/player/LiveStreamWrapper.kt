@@ -1,5 +1,6 @@
 package one.plaza.nightwaveplaza.player
 
+import android.content.Context
 import androidx.media3.common.C
 import androidx.media3.common.ForwardingSimpleBasePlayer
 import androidx.media3.common.MediaItem
@@ -8,11 +9,14 @@ import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.source.ForwardingTimeline
+import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
-import one.plaza.nightwaveplaza.extensions.prepareUri
 
 @UnstableApi
-class LiveStreamWrapper(player: Player) : ForwardingSimpleBasePlayer(player) {
+class LiveStreamWrapper(
+    player: Player,
+    private val context: Context
+) : ForwardingSimpleBasePlayer(player) {
     val positionTracker = PositionTracker(player)
 
     private var isReconnecting = false
@@ -92,7 +96,7 @@ class LiveStreamWrapper(player: Player) : ForwardingSimpleBasePlayer(player) {
         if (playWhenReady) {
             val rawState = player.playbackState
             if (player.currentMediaItem == null || rawState == STATE_ENDED) {
-                player.setMediaItem(prepareUri())
+                player.setMediaItem(PlazaMediaLibrary.createLiveStreamItem(context))
                 player.prepare()
             } else if (rawState == STATE_IDLE) {
                 player.prepare()
@@ -102,6 +106,30 @@ class LiveStreamWrapper(player: Player) : ForwardingSimpleBasePlayer(player) {
             }
         }
         return super.handleSetPlayWhenReady(playWhenReady)
+    }
+
+    override fun handleStop(): ListenableFuture<*> {
+        // Pause before stop so playWhenReady becomes false and reconnect cannot resume playback
+        player.pause()
+        player.stop()
+        return Futures.immediateVoidFuture()
+    }
+
+    override fun handleSetMediaItems(
+        mediaItems: List<MediaItem>,
+        startIndex: Int,
+        startPositionMs: Long
+    ): ListenableFuture<*> {
+        // Avoid restarting the live stream when tapping the already-active station item
+        val isSingleLiveItem =
+            mediaItems.size == 1 && mediaItems[0].mediaId == PlazaMediaLibrary.LIVE_STREAM_ID
+        val isSameStreamActive =
+            player.currentMediaItem?.mediaId == PlazaMediaLibrary.LIVE_STREAM_ID &&
+                (player.isPlaying || (player.playWhenReady && player.playbackState == STATE_BUFFERING))
+        if (isSingleLiveItem && isSameStreamActive) {
+            return Futures.immediateVoidFuture()
+        }
+        return super.handleSetMediaItems(mediaItems, startIndex, startPositionMs)
     }
 
     private fun effectivePlayerError(error: PlaybackException?): PlaybackException? {

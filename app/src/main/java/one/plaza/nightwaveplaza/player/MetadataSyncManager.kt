@@ -1,5 +1,6 @@
 package one.plaza.nightwaveplaza.player
 
+import android.content.Context
 import androidx.core.net.toUri
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
@@ -14,6 +15,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import one.plaza.nightwaveplaza.R
 import one.plaza.nightwaveplaza.api.ApiClient
 import one.plaza.nightwaveplaza.api.Song
 import timber.log.Timber
@@ -21,7 +23,8 @@ import timber.log.Timber
 @UnstableApi
 class MetadataSyncManager(
     private val player: Player,
-    private val wrapper: LiveStreamWrapper
+    private val wrapper: LiveStreamWrapper,
+    private val context: Context
 ) {
     private val mutex = Mutex()
     private var pollJob: Job? = null
@@ -111,12 +114,22 @@ class MetadataSyncManager(
             return
         }
 
+        val artworkUri = if (song.artworkSrc.isNotBlank()) {
+            song.artworkSrc.toUri()
+        } else {
+            PlazaMediaLibrary.defaultArtworkUri(context)
+        }
+
         val updatedMetadata = MediaMetadata.Builder()
             .setArtist(song.artist)
             .setAlbumTitle(song.album)
             .setTitle(song.title)
-            .setArtworkUri(song.artworkSrc.toUri())
+            .setStation(context.getString(R.string.app_name))
+            .setArtworkUri(artworkUri)
             .setDurationMs(song.length.coerceAtLeast(0) * 1000L)
+            .setIsBrowsable(false)
+            .setIsPlayable(true)
+            .setMediaType(MediaMetadata.MEDIA_TYPE_MUSIC)
             .build()
 
         val updatedItem = currentItem.buildUpon()

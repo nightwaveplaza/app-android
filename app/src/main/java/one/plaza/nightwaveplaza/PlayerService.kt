@@ -8,6 +8,7 @@ import android.net.NetworkCapabilities
 import android.os.Bundle
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -17,10 +18,14 @@ import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.session.DefaultMediaNotificationProvider
+import androidx.media3.session.LibraryResult
+import androidx.media3.session.MediaConstants
 import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaSession
 import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionError
 import androidx.media3.session.SessionResult
+import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.CoroutineScope
@@ -30,11 +35,11 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import one.plaza.nightwaveplaza.extensions.prepareUri
 import one.plaza.nightwaveplaza.helpers.Keys
 import one.plaza.nightwaveplaza.helpers.Utils
 import one.plaza.nightwaveplaza.player.LiveStreamWrapper
 import one.plaza.nightwaveplaza.player.MetadataSyncManager
+import one.plaza.nightwaveplaza.player.PlazaMediaLibrary
 import one.plaza.nightwaveplaza.player.SleepTimerManager
 import timber.log.Timber
 
@@ -72,8 +77,8 @@ class PlayerService : MediaLibraryService() {
         initializePlayer()
 
         // Create wrappers and managers
-        liveWrapper = LiveStreamWrapper(player)
-        syncManager = MetadataSyncManager(player, liveWrapper)
+        liveWrapper = LiveStreamWrapper(player, applicationContext)
+        syncManager = MetadataSyncManager(player, liveWrapper, applicationContext)
         sleepTimerManager = SleepTimerManager {
             // Pause before stop so playWhenReady is false and reconnect cannot restart playback
             if (player.playWhenReady || player.isPlaying) {
@@ -217,10 +222,30 @@ class PlayerService : MediaLibraryService() {
             session: MediaSession,
             controller: MediaSession.ControllerInfo
         ): ListenableFuture<MediaSession.ConnectionResult> {
-            val defaultResult = MediaSession.ConnectionResult
+            // Restrict external Auto controllers to minimal radio commands and prevent queue mutations
+            val isAutoController =
+                session.isAutoCompanionController(controller) ||
+                    session.isAutomotiveController(controller)
+            val baseResult = MediaSession.ConnectionResult
                 .AcceptedResultBuilder(session, controller)
                 .build()
-            val sessionCommands = defaultResult.availableSessionCommands.buildUpon().apply {
+            val playerCommands = when {
+                isAutoController && !controller.isTrusted ->
+                    MediaSession.ConnectionResult.DEFAULT_UNTRUSTED_PLAYER_COMMANDS
+                        .buildUpon()
+                        .add(Player.COMMAND_PLAY_PAUSE)
+                        .add(Player.COMMAND_PREPARE)
+                        .add(Player.COMMAND_STOP)
+                        .add(Player.COMMAND_SET_MEDIA_ITEM)
+                        .build()
+                isAutoController ->
+                    baseResult.availablePlayerCommands
+                        .buildUpon()
+                        .remove(Player.COMMAND_CHANGE_MEDIA_ITEMS)
+                        .build()
+                else -> baseResult.availablePlayerCommands
+            }
+            val sessionCommands = baseResult.availableSessionCommands.buildUpon().apply {
                 if (controller.isTrusted) {
                     add(SessionCommand(Keys.SET_TIMER, Bundle.EMPTY))
                     add(SessionCommand(Keys.SET_AUDIO_QUALITY, Bundle.EMPTY))
@@ -229,9 +254,134 @@ class PlayerService : MediaLibraryService() {
             return Futures.immediateFuture(
                 MediaSession.ConnectionResult.accept(
                     sessionCommands,
-                    defaultResult.availablePlayerCommands
+                    playerCommands
                 )
             )
+        }
+
+        override fun onGetLibraryRoot(
+            session: MediaLibrarySession,
+            browser: MediaSession.ControllerInfo,
+            params: LibraryParams?
+        ): ListenableFuture<LibraryResult<MediaItem>> {
+            val isRecent = params?.isRecent == true
+            val extras = Bundle().apply {
+                putInt(
+                    MediaConstants.EXTRAS_KEY_CONTENT_STYLE_BROWSABLE,
+                    MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_LIST_ITEM
+                )
+                putInt(
+                    MediaConstants.EXTRAS_KEY_CONTENT_STYLE_PLAYABLE,
+                    MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_LIST_ITEM
+                )
+            }
+            val responseParams = LibraryParams.Builder()
+                .setRecent(isRecent)
+                .setOffline(false)
+                .setSuggested(params?.isSuggested == true)
+                .setExtras(extras)
+                .build()
+            return Futures.immediateFuture(
+                LibraryResult.ofItem(
+                    PlazaMediaLibrary.createRootItem(applicationContext, isRecent = isRecent),
+                    responseParams
+                )
+            )
+        }
+
+        override fun onGetChildren(
+            session: MediaLibrarySession,
+            browser: MediaSession.ControllerInfo,
+            parentId: String,
+            page: Int,
+            pageSize: Int,
+            params: LibraryParams?
+        ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> {
+            val children = when (parentId) {
+                PlazaMediaLibrary.ROOT_ID ->
+                    ImmutableList.of(PlazaMediaLibrary.createRadioCategoryItem(applicationContext))
+                PlazaMediaLibrary.RADIO_CATEGORY_ID,
+                PlazaMediaLibrary.RECENT_ROOT_ID ->
+                    ImmutableList.of(PlazaMediaLibrary.createLiveStreamItem(applicationContext))
+                else ->
+                    return Futures.immediateFuture(LibraryResult.ofError(SessionError.ERROR_BAD_VALUE))
+            }
+            val items = if (page == 0) children else ImmutableList.of()
+            return Futures.immediateFuture(LibraryResult.ofItemList(items, params))
+        }
+
+        override fun onGetItem(
+            session: MediaLibrarySession,
+            browser: MediaSession.ControllerInfo,
+            mediaId: String
+        ): ListenableFuture<LibraryResult<MediaItem>> {
+            val item = when (mediaId) {
+                PlazaMediaLibrary.ROOT_ID ->
+                    PlazaMediaLibrary.createRootItem(applicationContext, isRecent = false)
+                PlazaMediaLibrary.RECENT_ROOT_ID ->
+                    PlazaMediaLibrary.createRootItem(applicationContext, isRecent = true)
+                PlazaMediaLibrary.RADIO_CATEGORY_ID ->
+                    PlazaMediaLibrary.createRadioCategoryItem(applicationContext)
+                PlazaMediaLibrary.LIVE_STREAM_ID ->
+                    PlazaMediaLibrary.createLiveStreamItem(applicationContext)
+                else ->
+                    return Futures.immediateFuture(LibraryResult.ofError(SessionError.ERROR_BAD_VALUE))
+            }
+            return Futures.immediateFuture(LibraryResult.ofItem(item, null))
+        }
+
+        override fun onAddMediaItems(
+            mediaSession: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            mediaItems: MutableList<MediaItem>
+        ): ListenableFuture<MutableList<MediaItem>> {
+            val isLiveActive =
+                player.currentMediaItem?.mediaId == PlazaMediaLibrary.LIVE_STREAM_ID &&
+                    (player.isPlaying || (player.playWhenReady && player.playbackState == Player.STATE_BUFFERING))
+            val resolved = mediaItems.map { item ->
+                when {
+                    item.localConfiguration != null -> item
+                    item.mediaId == PlazaMediaLibrary.LIVE_STREAM_ID ||
+                        item.requestMetadata.searchQuery != null -> {
+                        if (isLiveActive) {
+                            player.currentMediaItem ?: PlazaMediaLibrary.createLiveStreamItem(applicationContext)
+                        } else {
+                            PlazaMediaLibrary.createLiveStreamItem(applicationContext)
+                        }
+                    }
+                    else -> item
+                }
+            }.toMutableList()
+            if (resolved.any { it.localConfiguration == null }) {
+                return Futures.immediateFailedFuture(UnsupportedOperationException())
+            }
+            return Futures.immediateFuture(resolved)
+        }
+
+        override fun onSearch(
+            session: MediaLibrarySession,
+            browser: MediaSession.ControllerInfo,
+            query: String,
+            params: LibraryParams?
+        ): ListenableFuture<LibraryResult<Void>> {
+            session.notifySearchResultChanged(browser, query, 1, params)
+            return Futures.immediateFuture(LibraryResult.ofVoid(params))
+        }
+
+        override fun onGetSearchResult(
+            session: MediaLibrarySession,
+            browser: MediaSession.ControllerInfo,
+            query: String,
+            page: Int,
+            pageSize: Int,
+            params: LibraryParams?
+        ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> {
+            val items = if (page == 0) {
+                ImmutableList.of(PlazaMediaLibrary.createLiveStreamItem(applicationContext))
+            } else {
+                ImmutableList.of()
+            }
+            return Futures.immediateFuture(LibraryResult.ofItemList(items, params))
         }
 
         override fun onCustomCommand(
@@ -262,7 +412,7 @@ class PlayerService : MediaLibraryService() {
         ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
             return Futures.immediateFuture(
                 MediaSession.MediaItemsWithStartPosition(
-                    listOf(prepareUri()),
+                    listOf(PlazaMediaLibrary.createLiveStreamItem(applicationContext)),
                     0,
                     C.TIME_UNSET
                 )
@@ -361,7 +511,7 @@ class PlayerService : MediaLibraryService() {
     }
 
     private fun reloadLiveStream() {
-        player.setMediaItem(prepareUri())
+        player.setMediaItem(PlazaMediaLibrary.createLiveStreamItem(applicationContext))
         player.prepare()
     }
 
