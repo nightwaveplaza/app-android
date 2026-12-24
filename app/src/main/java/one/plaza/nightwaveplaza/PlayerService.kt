@@ -46,6 +46,7 @@ import timber.log.Timber
 class PlayerService : MediaLibraryService() {
     private companion object {
         val reconnectBackoffMs = longArrayOf(2_000L, 5_000L, 10_000L, 30_000L)
+        const val MAX_RECOVERY_RETRIES = 3
     }
 
     private lateinit var player: Player
@@ -62,6 +63,7 @@ class PlayerService : MediaLibraryService() {
     private var reconnectCallback: ConnectivityManager.NetworkCallback? = null
     private var reconnectJob: Job? = null
     private var reconnectAttempt = 0
+    private var recoveryAttempt = 0
 
     override fun onCreate() {
         super.onCreate()
@@ -286,11 +288,7 @@ class PlayerService : MediaLibraryService() {
 
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
             if (!playWhenReady) {
-                // Clear any stale error before dropping the reconnecting mask so the notification pauses cleanly
-                if (player.playerError != null) {
-                    player.stop()
-                }
-                cancelReconnect()
+                cancelReconnect(suppressCurrentError = true)
             }
         }
 
@@ -303,10 +301,26 @@ class PlayerService : MediaLibraryService() {
             if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
                 cancelReconnect()
                 restartPlaybackAtLiveEdge()
-            } else if (player.playWhenReady) {
-                Timber.w(error, "Playback error, scheduling reconnect")
-                // ExoPlayer gives up once its load retries are exhausted, so recovery is driven here
-                reconnectWhenNetworkAvailable()
+                return
+            }
+            if (!player.playWhenReady) return
+
+            when {
+                isNetworkError(error) -> {
+                    Timber.w(error, "Network playback error, scheduling reconnect")
+                    // ExoPlayer gives up once its load retries are exhausted, so recovery is driven here
+                    reconnectWhenNetworkAvailable()
+                }
+                isRecoverablePlaybackError(error) && recoveryAttempt < MAX_RECOVERY_RETRIES -> {
+                    recoveryAttempt++
+                    Timber.w(error, "Recoverable playback error (attempt $recoveryAttempt/$MAX_RECOVERY_RETRIES), retrying")
+                    scheduleReconnect()
+                }
+                else -> {
+                    Timber.e(error, "Unrecoverable playback error, stopping playback")
+                    cancelReconnect()
+                    player.pause()
+                }
             }
         }
 
@@ -316,6 +330,29 @@ class PlayerService : MediaLibraryService() {
                 scheduleReconnect()
             }
         }
+    }
+
+    private fun isNetworkError(error: PlaybackException): Boolean = when (error.errorCode) {
+        PlaybackException.ERROR_CODE_IO_UNSPECIFIED,
+        PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
+        PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT,
+        PlaybackException.ERROR_CODE_IO_INVALID_HTTP_CONTENT_TYPE,
+        PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS,
+        PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE,
+        PlaybackException.ERROR_CODE_TIMEOUT,
+        PlaybackException.ERROR_CODE_REMOTE_ERROR -> true
+        else -> false
+    }
+
+    private fun isRecoverablePlaybackError(error: PlaybackException): Boolean = when (error.errorCode) {
+        PlaybackException.ERROR_CODE_DECODER_INIT_FAILED,
+        PlaybackException.ERROR_CODE_DECODING_FAILED,
+        PlaybackException.ERROR_CODE_DECODING_RESOURCES_RECLAIMED,
+        PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED,
+        PlaybackException.ERROR_CODE_AUDIO_TRACK_WRITE_FAILED,
+        PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED,
+        PlaybackException.ERROR_CODE_PARSING_MANIFEST_MALFORMED -> true
+        else -> false
     }
 
     private fun restartPlaybackAtLiveEdge() {
@@ -408,13 +445,14 @@ class PlayerService : MediaLibraryService() {
         }
     }
 
-    private fun cancelReconnect() {
+    private fun cancelReconnect(suppressCurrentError: Boolean = false) {
         reconnectJob?.cancel()
         reconnectJob = null
         unregisterReconnectCallback()
         reconnectAttempt = 0
+        recoveryAttempt = 0
         if (::liveWrapper.isInitialized) {
-            liveWrapper.setReconnecting(false)
+            liveWrapper.setReconnecting(false, suppressCurrentError = suppressCurrentError)
         }
     }
 

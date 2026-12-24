@@ -28,6 +28,7 @@ class LiveStreamWrapper(player: Player) : ForwardingPlayer(player) {
     private val listeners = CopyOnWriteArraySet<Player.Listener>()
     private val listenerProxies = ConcurrentHashMap<Player.Listener, Player.Listener>()
     private var isReconnecting = false
+    private var suppressedError: PlaybackException? = null
 
     override fun addListener(listener: Player.Listener) {
         listeners.add(listener)
@@ -43,16 +44,28 @@ class LiveStreamWrapper(player: Player) : ForwardingPlayer(player) {
 
     // Mask idle/ended/error as buffering during reconnect so the notification keeps
     // its spinner and MediaSessionService stays in the foreground
-    fun setReconnecting(reconnecting: Boolean) {
-        if (isReconnecting == reconnecting) return
+    fun setReconnecting(reconnecting: Boolean, suppressCurrentError: Boolean = false) {
+        val nextSuppressedError = when {
+            reconnecting -> null
+            suppressCurrentError && isReconnecting -> super.getPlayerError()
+            else -> null
+        }
+        if (isReconnecting == reconnecting && suppressedError === nextSuppressedError) return
         isReconnecting = reconnecting
+        suppressedError = nextSuppressedError
         notifyReconnectingStateChanged()
+    }
+
+    private fun effectivePlayerError(error: PlaybackException?): PlaybackException? {
+        if (error == null || error !== suppressedError) {
+            suppressedError = null
+        }
+        return if (isReconnecting || (error != null && error === suppressedError)) null else error
     }
 
     override fun getPlaybackState(): Int = maskPlaybackState(super.getPlaybackState())
 
-    override fun getPlayerError(): PlaybackException? =
-        if (isReconnecting) null else super.getPlayerError()
+    override fun getPlayerError(): PlaybackException? = effectivePlayerError(super.getPlayerError())
 
     override fun isLoading(): Boolean = if (isReconnecting) true else super.isLoading()
 
@@ -93,9 +106,15 @@ class LiveStreamWrapper(player: Player) : ForwardingPlayer(player) {
         super.play()
     }
 
-    override fun getAvailableCommands(): Player.Commands {
-        return super.getAvailableCommands()
-            .buildUpon()
+    private fun isStrippedSeekCommand(command: Int): Boolean =
+        command == COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM ||
+            command == COMMAND_SEEK_BACK ||
+            command == COMMAND_SEEK_FORWARD ||
+            command == COMMAND_SEEK_TO_PREVIOUS ||
+            command == COMMAND_SEEK_TO_NEXT
+
+    private fun stripSeekCommands(commands: Player.Commands): Player.Commands {
+        return commands.buildUpon()
             .remove(COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM)
             .remove(COMMAND_SEEK_BACK)
             .remove(COMMAND_SEEK_FORWARD)
@@ -103,6 +122,12 @@ class LiveStreamWrapper(player: Player) : ForwardingPlayer(player) {
             .remove(COMMAND_SEEK_TO_NEXT)
             .build()
     }
+
+    override fun getAvailableCommands(): Player.Commands =
+        stripSeekCommands(super.getAvailableCommands())
+
+    override fun isCommandAvailable(command: Int): Boolean =
+        if (isStrippedSeekCommand(command)) false else super.isCommandAvailable(command)
 
     // Report live until /status provides a track length so Media3 publishes PLAYBACK_POSITION_UNKNOWN
     override fun isCurrentMediaItemDynamic(): Boolean = !positionTracker.hasTrack
@@ -175,7 +200,7 @@ class LiveStreamWrapper(player: Player) : ForwardingPlayer(player) {
         }
 
         override fun onTimelineChanged(timeline: Timeline, reason: Int) {
-            delegate.onTimelineChanged(timeline, reason)
+            delegate.onTimelineChanged(currentTimeline, reason)
         }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
@@ -200,11 +225,11 @@ class LiveStreamWrapper(player: Player) : ForwardingPlayer(player) {
 
         @Suppress("OVERRIDE_DEPRECATION", "DEPRECATION")
         override fun onLoadingChanged(isLoading: Boolean) {
-            delegate.onIsLoadingChanged(if (isReconnecting) true else isLoading)
+            delegate.onLoadingChanged(if (isReconnecting) true else isLoading)
         }
 
         override fun onAvailableCommandsChanged(availableCommands: Player.Commands) {
-            delegate.onAvailableCommandsChanged(availableCommands)
+            delegate.onAvailableCommandsChanged(stripSeekCommands(availableCommands))
         }
 
         override fun onTrackSelectionParametersChanged(parameters: TrackSelectionParameters) {
@@ -241,13 +266,11 @@ class LiveStreamWrapper(player: Player) : ForwardingPlayer(player) {
         }
 
         override fun onPlayerError(error: PlaybackException) {
-            if (!isReconnecting) {
-                delegate.onPlayerError(error)
-            }
+            effectivePlayerError(error)?.let { delegate.onPlayerError(it) }
         }
 
         override fun onPlayerErrorChanged(error: PlaybackException?) {
-            delegate.onPlayerErrorChanged(if (isReconnecting) null else error)
+            delegate.onPlayerErrorChanged(effectivePlayerError(error))
         }
 
         @Suppress("OVERRIDE_DEPRECATION", "DEPRECATION")
