@@ -13,4 +13,6 @@
     <string name="no_internet">Sorry, we\'re unable to connect you to our services. Retrying…</string>
     <string name="no_app_to_open_link">No app found to open this link</string>
     <string name="webview_unavailable">Android System WebView is unavailable. It may be disabled or updating right now — please enable it or try again later.</string>
+    <string name="shortcut_play_short">Play radio</string>
+    <string name="shortcut_play_long">Play Nightwave Plaza</string>
 </resources>

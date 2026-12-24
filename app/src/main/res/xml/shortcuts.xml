@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    tools:targetApi="25">
+    <shortcut
+        android:shortcutId="play_radio"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_play"
+        android:shortcutShortLabel="@string/shortcut_play_short"
+        android:shortcutLongLabel="@string/shortcut_play_long">
+        <intent
+            android:action="one.plaza.nightwaveplaza.ACTION_PLAY_RADIO"
+            android:targetPackage="one.plaza.nightwaveplaza"
+            android:targetClass="one.plaza.nightwaveplaza.ShortcutActionActivity" />
+    </shortcut>
+</shortcuts>

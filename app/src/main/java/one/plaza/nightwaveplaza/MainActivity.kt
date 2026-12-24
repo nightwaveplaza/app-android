@@ -1,6 +1,7 @@
 package one.plaza.nightwaveplaza
 
 import android.content.ComponentName
+import android.content.Intent
 import android.content.SharedPreferences
 import android.content.res.Configuration
 import android.media.AudioManager
@@ -43,6 +44,7 @@ import one.plaza.nightwaveplaza.extensions.startPlayback
 import one.plaza.nightwaveplaza.extensions.setAudioQuality
 import one.plaza.nightwaveplaza.extensions.setSleepTimer
 import one.plaza.nightwaveplaza.extensions.toColorIntOrNull
+import one.plaza.nightwaveplaza.helpers.Keys
 import one.plaza.nightwaveplaza.helpers.StorageHelper
 import one.plaza.nightwaveplaza.updater.WebAppUpdateWorker
 import one.plaza.nightwaveplaza.view.WebViewCallback
@@ -83,6 +85,7 @@ class MainActivity : AppCompatActivity(), WebViewCallback {
 
     private var lastEmittedPlaybackState: UiPlaybackState? = null
     private var lastEmittedSleepTime: Long? = null
+    private var pendingStartPlayback = false
 
     // Kept as a field because SharedPreferences holds listeners weakly
     private val sleepPrefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
@@ -123,6 +126,32 @@ class MainActivity : AppCompatActivity(), WebViewCallback {
             ?: Settings.DEFAULT_THEME_COLOR.toColorInt()
         setNavigationBarColor(window, themeColor)
         scheduleBackgroundUpdate()
+        handleLaunchIntent(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleLaunchIntent(intent)
+    }
+
+    private fun handleLaunchIntent(intent: Intent?) {
+        if (intent?.action != Keys.ACTION_PLAY_RADIO) return
+        intent.action = null
+        val ctrl = controller
+        if (ctrl != null) {
+            startPlaybackIfIdle(ctrl)
+        } else {
+            pendingStartPlayback = true
+        }
+    }
+
+    private fun startPlaybackIfIdle(ctrl: MediaController) {
+        val isPlaybackActive = ctrl.isPlaying ||
+            (ctrl.playWhenReady && ctrl.playbackState == Player.STATE_BUFFERING)
+        if (!isPlaybackActive) {
+            ctrl.startPlayback(this)
+        }
     }
 
     /**
@@ -236,6 +265,10 @@ class MainActivity : AppCompatActivity(), WebViewCallback {
         controller?.let {
             it.addListener(playerListener)
             pushPlaybackState(force = true)
+            if (pendingStartPlayback) {
+                pendingStartPlayback = false
+                startPlaybackIfIdle(it)
+            }
         }
     }
 
