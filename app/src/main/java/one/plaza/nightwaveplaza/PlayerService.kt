@@ -194,14 +194,18 @@ class PlayerService : MediaLibraryService() {
      * Performs clean shutdown of player resources and service state
      */
     private fun closePlayer() {
-        if (::player.isInitialized) {
-            player.removeListener(playerListener)
-            player.release()
-        }
-
         if (::mediaLibrarySession.isInitialized && !isSessionReleased) {
             mediaLibrarySession.release()
             isSessionReleased = true
+        }
+
+        if (::player.isInitialized) {
+            player.removeListener(playerListener)
+            if (::liveWrapper.isInitialized) {
+                liveWrapper.release()
+            } else {
+                player.release()
+            }
         }
     }
 
