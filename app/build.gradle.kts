@@ -1,3 +1,4 @@
+import java.net.URI
 import java.util.Properties
 
 plugins {
@@ -12,6 +13,7 @@ val plazaProperties = Properties().apply {
         propFile.inputStream().use { load(it) }
     }
 }
+val plazaApi = plazaProperties.getProperty("PLAZA_API", "").trim()
 
 android {
     namespace = "one.plaza.nightwaveplaza"
@@ -33,7 +35,7 @@ android {
         }
 
         fun String.asConfigValue() = "\"$this\""
-        buildConfigField("String", "PLAZA_API", plazaProperties.getProperty("PLAZA_API", "").asConfigValue())
+        buildConfigField("String", "PLAZA_API", plazaApi.asConfigValue())
         buildConfigField("String", "PLAZA_URL_OVERRIDE", plazaProperties.getProperty("PLAZA_URL_OVERRIDE", "").asConfigValue())
         buildConfigField("String", "VIEW_MANIFEST_URL", "\"https://updates.plaza.one/manifest-android.json\"")
 
@@ -130,6 +132,27 @@ java {
     toolchain {
         languageVersion = JavaLanguageVersion.of(17)
     }
+}
+
+val verifyPlazaApi = tasks.register("verifyPlazaApi") {
+    val configuredApi = plazaApi
+    doLast {
+        if (configuredApi.isEmpty()) {
+            throw GradleException(
+                "PLAZA_API is not set. Create plaza.properties in the repo root with e.g. PLAZA_API=https://api.plaza.one/v2"
+            )
+        }
+        val uri = runCatching { URI(configuredApi) }.getOrNull()
+        if (uri == null || (uri.scheme != "http" && uri.scheme != "https") || uri.host.isNullOrBlank()) {
+            throw GradleException(
+                "PLAZA_API must be a valid http(s) URL (got: \"$configuredApi\")."
+            )
+        }
+    }
+}
+
+tasks.matching { it.name == "preBuild" }.configureEach {
+    dependsOn(verifyPlazaApi)
 }
 
 tasks.register("printVersionName") {
