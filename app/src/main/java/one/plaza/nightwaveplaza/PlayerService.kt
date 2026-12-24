@@ -5,7 +5,6 @@ import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
-import android.net.NetworkRequest
 import android.os.Bundle
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -15,11 +14,8 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DefaultHttpDataSource
-import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.hls.HlsMediaSource
-import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
-import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaSession
@@ -114,7 +110,7 @@ class PlayerService : MediaLibraryService() {
     override fun onTaskRemoved(rootIntent: Intent?) {
         super.onTaskRemoved(rootIntent)
 
-        if (!player.isPlaying) {
+        if (!player.playWhenReady) {
             cancelReconnect()
             player.pause()
             player.stop()
@@ -149,10 +145,7 @@ class PlayerService : MediaLibraryService() {
         val exoPlayer: ExoPlayer = ExoPlayer.Builder(this).apply {
             setAudioAttributes(audioAttributes, true)
             setHandleAudioBecomingNoisy(true)
-            setMediaSourceFactory(
-                HlsMediaSource.Factory(dataSourceFactory)
-                    .setLoadErrorHandlingPolicy(loadErrorHandlingPolicy)
-            )
+            setMediaSourceFactory(HlsMediaSource.Factory(dataSourceFactory))
         }.build()
 
         exoPlayer.addListener(playerListener)
@@ -330,6 +323,11 @@ class PlayerService : MediaLibraryService() {
         player.prepare()
     }
 
+    private fun reloadLiveStream() {
+        player.setMediaItem(prepareUri())
+        player.prepare()
+    }
+
     private fun shouldAttemptReconnect(): Boolean {
         val needsRecovery = player.playerError != null || player.playbackState == Player.STATE_ENDED
         return player.playWhenReady && needsRecovery && player.currentMediaItem != null
@@ -346,7 +344,11 @@ class PlayerService : MediaLibraryService() {
             delay(delayMs)
             reconnectJob = null
             if (shouldAttemptReconnect()) {
-                restartPlaybackAtLiveEdge()
+                if (player.playbackState == Player.STATE_ENDED) {
+                    reloadLiveStream()
+                } else {
+                    restartPlaybackAtLiveEdge()
+                }
             } else if (::liveWrapper.isInitialized &&
                 !player.isPlaying &&
                 player.playbackState != Player.STATE_BUFFERING
@@ -356,6 +358,12 @@ class PlayerService : MediaLibraryService() {
         }
     }
 
+    private fun hasActiveInternetNetwork(connectivityManager: ConnectivityManager): Boolean {
+        val activeNetwork = connectivityManager.activeNetwork ?: return false
+        val capabilities = connectivityManager.getNetworkCapabilities(activeNetwork) ?: return false
+        return capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    }
+
     private fun reconnectWhenNetworkAvailable() {
         if (reconnectCallback != null || reconnectJob?.isActive == true) return
         if (::liveWrapper.isInitialized) {
@@ -363,15 +371,10 @@ class PlayerService : MediaLibraryService() {
         }
 
         val connectivityManager = getSystemService(ConnectivityManager::class.java)
-        if (connectivityManager == null) {
+        if (connectivityManager == null || hasActiveInternetNetwork(connectivityManager)) {
             scheduleReconnect()
             return
         }
-
-        val request = NetworkRequest.Builder()
-            .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-            .addCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
-            .build()
 
         val callback = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
@@ -380,13 +383,20 @@ class PlayerService : MediaLibraryService() {
                 serviceScope.launch {
                     if (reconnectCallback !== current) return@launch
                     unregisterReconnectCallback()
+                    reconnectAttempt = 0
                     scheduleReconnect()
                 }
             }
         }
 
         reconnectCallback = callback
-        connectivityManager.registerNetworkCallback(request, callback)
+        runCatching {
+            connectivityManager.registerDefaultNetworkCallback(callback)
+        }.onFailure { error ->
+            Timber.w(error, "Failed to register default network callback, falling back to timer")
+            reconnectCallback = null
+            scheduleReconnect()
+        }
     }
 
     private fun unregisterReconnectCallback() {
@@ -407,21 +417,6 @@ class PlayerService : MediaLibraryService() {
             liveWrapper.setReconnecting(false)
         }
     }
-
-    /**
-     * Custom error handling policy with aggressive retries for network issues
-     */
-    private val loadErrorHandlingPolicy: DefaultLoadErrorHandlingPolicy =
-        object : DefaultLoadErrorHandlingPolicy() {
-            override fun getRetryDelayMsFor(loadErrorInfo: LoadErrorHandlingPolicy.LoadErrorInfo): Long {
-                if (loadErrorInfo.errorCount <= 5 && loadErrorInfo.exception is HttpDataSource.HttpDataSourceException) {
-                    return 5000
-                }
-                return 1000
-            }
-
-            override fun getMinimumLoadableRetryCount(dataType: Int): Int = 10
-        }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? {
         return if (!isSessionReleased) {
