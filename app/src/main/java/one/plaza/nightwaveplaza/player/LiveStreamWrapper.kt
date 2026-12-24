@@ -19,6 +19,7 @@ import androidx.media3.common.text.Cue
 import androidx.media3.common.text.CueGroup
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.source.ForwardingTimeline
+import one.plaza.nightwaveplaza.extensions.prepareUri
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArraySet
 
@@ -99,8 +100,14 @@ class LiveStreamWrapper(player: Player) : ForwardingPlayer(player) {
     }
 
     override fun play() {
-        // Jump to live edge when resuming after pause to avoid stale buffered audio or BehindLiveWindowException
-        if (playbackState == Player.STATE_READY && !playWhenReady) {
+        val rawState = super.getPlaybackState()
+        if (currentMediaItem == null || rawState == Player.STATE_ENDED) {
+            super.setMediaItem(prepareUri())
+            super.prepare()
+        } else if (rawState == Player.STATE_IDLE) {
+            super.prepare()
+        } else if (rawState == Player.STATE_READY && !playWhenReady) {
+            // Jump to live edge when resuming after pause to avoid stale buffered audio or BehindLiveWindowException
             super.seekToDefaultPosition()
         }
         super.play()

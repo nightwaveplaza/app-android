@@ -37,7 +37,7 @@ import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.MoreExecutors
 import kotlinx.coroutines.launch
 import one.plaza.nightwaveplaza.databinding.ActivityMainBinding
-import one.plaza.nightwaveplaza.extensions.play
+import one.plaza.nightwaveplaza.extensions.startPlayback
 import one.plaza.nightwaveplaza.extensions.setAudioQuality
 import one.plaza.nightwaveplaza.extensions.setSleepTimer
 import one.plaza.nightwaveplaza.extensions.toColorIntOrNull
@@ -365,7 +365,7 @@ class MainActivity : AppCompatActivity(), WebViewCallback {
                 if (it.isPlaying || (it.playWhenReady && it.playbackState == Player.STATE_BUFFERING)) {
                     it.pause()
                 } else {
-                    it.play(this@MainActivity)
+                    it.startPlayback()
                 }
             }
         }
