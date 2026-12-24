@@ -8,9 +8,6 @@ import timber.log.Timber
 class SleepTimerManager(private val onStopPlayback: () -> Unit) {
     private var sleepTimer: CountDownTimer? = null
 
-    var remainingTimeMs: Long = 0L
-        private set
-
     fun setTimer(targetTime: Long) {
         cancelTimer()
 
@@ -43,8 +40,7 @@ class SleepTimerManager(private val onStopPlayback: () -> Unit) {
     }
 
     private fun startCountdown(durationMs: Long) {
-        remainingTimeMs = durationMs
-        sleepTimer = object : CountDownTimer(durationMs, 1000) {
+        sleepTimer = object : CountDownTimer(durationMs, durationMs) {
             private val timerStartTime = SystemClock.elapsedRealtime()
 
             override fun onFinish() {
@@ -56,9 +52,7 @@ class SleepTimerManager(private val onStopPlayback: () -> Unit) {
                 }
             }
 
-            override fun onTick(millisUntilFinished: Long) {
-                remainingTimeMs = millisUntilFinished
-            }
+            override fun onTick(millisUntilFinished: Long) = Unit
         }.apply { start() }
     }
 
@@ -72,7 +66,6 @@ class SleepTimerManager(private val onStopPlayback: () -> Unit) {
 
     private fun resetState() {
         sleepTimer = null
-        remainingTimeMs = 0L
         Settings.sleepTargetTime = 0L
     }
 }

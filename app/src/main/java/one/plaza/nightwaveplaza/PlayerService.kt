@@ -127,7 +127,6 @@ class PlayerService : MediaLibraryService() {
         serviceScope.cancel()
         sleepTimerManager.cancelTimer()
         closePlayer()
-        Settings.isPlaying = false
     }
 
     /**
@@ -195,8 +194,6 @@ class PlayerService : MediaLibraryService() {
      * Performs clean shutdown of player resources and service state
      */
     private fun closePlayer() {
-        Settings.isPlaying = false
-
         if (::player.isInitialized) {
             player.removeListener(playerListener)
             player.release()
@@ -276,7 +273,6 @@ class PlayerService : MediaLibraryService() {
     private var playerListener: Player.Listener = object : Player.Listener {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             super.onIsPlayingChanged(isPlaying)
-            Settings.isPlaying = isPlaying
             if (isPlaying) {
                 cancelReconnect()
                 syncManager.startPolling(serviceScope)

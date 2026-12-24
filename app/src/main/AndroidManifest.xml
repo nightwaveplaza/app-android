@@ -33,10 +33,6 @@
 
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-
-            <intent-filter>
-                <action android:name="one.plaza.nightwaveplaza.action.START_PLAYER_SERVICE" />
-            </intent-filter>
         </activity>
 
         <service
@@ -49,7 +45,6 @@
                 <action android:name="androidx.media3.session.MediaSessionService" />
                 <action android:name="android.media.browse.MediaBrowserService" />
                 <action android:name="android.intent.action.MEDIA_BUTTON" />
-                <action android:name="one.plaza.nightwaveplaza.START_PLAYER_SERVICE" />
             </intent-filter>
         </service>
 
