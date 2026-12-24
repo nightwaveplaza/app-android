@@ -8,7 +8,7 @@
 [![GitHub release](https://img.shields.io/github/v/release/nightwaveplaza/app-android?style=for-the-badge&logo=github&label=GitHub&color=414141)](https://github.com/nightwaveplaza/app-android/releases/latest)
 [![Obtainium](https://img.shields.io/badge/Obtainium-414141?style=for-the-badge&logo=obtainium&logoColor=white)](https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/nightwaveplaza/app-android)
 
-Requires Android 6.0 or newer.
+Requires Android 7.0 or newer.
 
 ## How it works
 
