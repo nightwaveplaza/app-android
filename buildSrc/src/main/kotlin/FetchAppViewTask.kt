@@ -22,7 +22,7 @@ abstract class FetchAppViewTask @Inject constructor(
 
     @get:Input abstract val manifestUrl: Property<String>
     @get:Input abstract val devManifestUrl: Property<String>
-    @get:Input abstract val appVersionCode: Property<Int>
+    @get:Input abstract val bridgeApiVersion: Property<Int>
     @get:OutputDirectory abstract val assetsDir: DirectoryProperty
 
     @TaskAction
@@ -49,10 +49,10 @@ abstract class FetchAppViewTask @Inject constructor(
         val versions = manifest["versions"] as List<Map<String, Any>>
 
         val targetConfig = versions
-            .filter { (it["min_android"] as Int) <= appVersionCode.get() }
+            .filter { (it["min_bridge_api"] as Int) <= bridgeApiVersion.get() }
             .maxByOrNull { it["view_version"] as Int }
             ?: run {
-                println(">>> [AppView] No compatible view version found. Skipping.")
+                println(">>> [AppView] No compatible view version found for bridge API ${bridgeApiVersion.get()}. Skipping.")
                 return
             }
 

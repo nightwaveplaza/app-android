@@ -54,7 +54,7 @@ Build types (`app/build.gradle.kts`):
 
 ### Web app update system (`updater/`, `buildSrc/`)
 Two delivery paths for the web UI bundle (matching `app-plaza` mobile OTA builds):
-1. **Build time:** `FetchAppViewTask` (`buildSrc`) downloads the compatible bundle from `https://updates.plaza.one/manifest-android.json` (filtered by `min_android <= versionCode`, SHA-256 verified) into `app/src/main/assets/www/` (or `https://updates.plaza.one/dev-manifest.json` with `-Pdev`).
+1. **Build time:** `FetchAppViewTask` (`buildSrc`) downloads the compatible bundle from `https://updates.plaza.one/manifest.json` (filtered by `min_bridge_api <= BRIDGE_API_VERSION`, SHA-256 verified) into `app/src/main/assets/www/` (or `https://updates.plaza.one/manifest-dev.json` with `-Pdev`).
 2. **Runtime OTA:** `WebAppUpdateWorker` (WorkManager, every 12h) checks the same manifest and extracts newer compatible versions into `filesDir/updates/v<N>/`.
 
 `WebAppAssetResolver` picks `max(downloaded version, bundled www/version.txt)`, cleans stale update dirs, and serves assets via `WebViewAssetLoader` under `https://appassets.androidplatform.net/assets/` or `/updates/`.

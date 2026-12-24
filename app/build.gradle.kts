@@ -14,6 +14,7 @@ val plazaProperties = Properties().apply {
     }
 }
 val plazaApi = plazaProperties.getProperty("PLAZA_API", "").trim()
+val appBridgeApiVersion = 1
 
 android {
     namespace = "one.plaza.nightwaveplaza"
@@ -37,7 +38,8 @@ android {
         fun String.asConfigValue() = "\"$this\""
         buildConfigField("String", "PLAZA_API", plazaApi.asConfigValue())
         buildConfigField("String", "PLAZA_URL_OVERRIDE", plazaProperties.getProperty("PLAZA_URL_OVERRIDE", "").asConfigValue())
-        buildConfigField("String", "VIEW_MANIFEST_URL", "\"https://updates.plaza.one/manifest-android.json\"")
+        buildConfigField("int", "BRIDGE_API_VERSION", appBridgeApiVersion.toString())
+        buildConfigField("String", "VIEW_MANIFEST_URL", "\"https://updates.plaza.one/manifest.json\"")
 
         manifestPlaceholders += mapOf(
             "sentryDsn" to plazaProperties.getProperty("SENTRY_DSN", "")
@@ -179,12 +181,12 @@ tasks.register<ReleaseTask>("release") {
 
 tasks.register<FetchAppViewTask>("fetchAndEmbedView") {
     if (project.hasProperty("dev")) {
-        devManifestUrl.set("https://updates.plaza.one/dev-manifest.json")
+        devManifestUrl.set("https://updates.plaza.one/manifest-dev.json")
     } else {
         devManifestUrl.set("")
     }
-    manifestUrl.set("https://updates.plaza.one/manifest-android.json")
-    appVersionCode.set(android.defaultConfig.versionCode ?: 1)
+    manifestUrl.set("https://updates.plaza.one/manifest.json")
+    bridgeApiVersion.set(appBridgeApiVersion)
     assetsDir.set(layout.projectDirectory.dir("src/main/assets/www"))
 
     // Disable cache

@@ -1,7 +1,6 @@
 package one.plaza.nightwaveplaza.updater
 
 import android.content.Context
-import androidx.core.content.pm.PackageInfoCompat
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -29,8 +28,6 @@ class WebAppUpdateWorker(
         }
 
         val appContext = applicationContext
-        val pInfo = appContext.packageManager.getPackageInfo(appContext.packageName, 0)
-        val currentAppVersionCode = PackageInfoCompat.getLongVersionCode(pInfo).toInt()
 
         try {
             Timber.d("Checking new view version...")
@@ -39,11 +36,11 @@ class WebAppUpdateWorker(
             val manifest = ApiClient.getManifest(BuildConfig.VIEW_MANIFEST_URL)
 
             val targetConfig = manifest.versions
-                .filter { it.minAndroid <= currentAppVersionCode }
+                .filter { it.minBridgeApi <= BuildConfig.BRIDGE_API_VERSION }
                 .maxByOrNull { it.viewVersion }
 
             if (targetConfig == null) {
-                Timber.d("No compatible view version found for Android versionCode $currentAppVersionCode")
+                Timber.d("No compatible view version found for bridge API ${BuildConfig.BRIDGE_API_VERSION}")
                 return Result.success()
             }
 
