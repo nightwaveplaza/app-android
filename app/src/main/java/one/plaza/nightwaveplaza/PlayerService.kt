@@ -14,9 +14,10 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
-import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.hls.HlsMediaSource
+import androidx.media3.session.CacheBitmapLoader
 import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.LibraryResult
 import androidx.media3.session.MediaConstants
@@ -35,8 +36,9 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import one.plaza.nightwaveplaza.api.ApiClient
 import one.plaza.nightwaveplaza.helpers.Keys
-import one.plaza.nightwaveplaza.helpers.Utils
+import one.plaza.nightwaveplaza.player.ArtworkBitmapLoader
 import one.plaza.nightwaveplaza.player.LiveStreamWrapper
 import one.plaza.nightwaveplaza.player.MetadataSyncManager
 import one.plaza.nightwaveplaza.player.PlazaMediaLibrary
@@ -139,9 +141,7 @@ class PlayerService : MediaLibraryService() {
      * and appropriate audio focus management
      */
     private fun initializePlayer() {
-        val dataSourceFactory: DataSource.Factory = DefaultHttpDataSource.Factory().setUserAgent(
-            Utils.getUserAgent()
-        )
+        val dataSourceFactory: DataSource.Factory = OkHttpDataSource.Factory(ApiClient.client)
 
         val audioAttributes = AudioAttributes.Builder()
             .setUsage(C.USAGE_MEDIA)
@@ -151,6 +151,7 @@ class PlayerService : MediaLibraryService() {
         val exoPlayer: ExoPlayer = ExoPlayer.Builder(this).apply {
             setAudioAttributes(audioAttributes, true)
             setHandleAudioBecomingNoisy(true)
+            setWakeMode(C.WAKE_MODE_NETWORK)
             setMediaSourceFactory(HlsMediaSource.Factory(dataSourceFactory))
         }.build()
 
@@ -190,6 +191,7 @@ class PlayerService : MediaLibraryService() {
             CustomMediaLibrarySessionCallback()
         ).apply {
             setSessionActivity(pendingIntent)
+            setBitmapLoader(CacheBitmapLoader(ArtworkBitmapLoader(this@PlayerService)))
         }.build()
 
         isSessionReleased = false
