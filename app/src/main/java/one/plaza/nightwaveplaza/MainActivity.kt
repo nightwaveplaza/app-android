@@ -72,6 +72,14 @@ class MainActivity : AppCompatActivity(), WebViewCallback {
     private var appIsReady = false
     private var noInternetDialog: AlertDialog? = null
 
+    private enum class UiPlaybackState {
+        IDLE,
+        BUFFERING,
+        PLAYING
+    }
+
+    private var lastEmittedPlaybackState: UiPlaybackState? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -212,7 +220,7 @@ class MainActivity : AppCompatActivity(), WebViewCallback {
     private fun setupController() {
         controller?.let {
             it.addListener(playerListener)
-            pushPlaybackState()
+            pushPlaybackState(force = true)
         }
     }
 
@@ -224,6 +232,7 @@ class MainActivity : AppCompatActivity(), WebViewCallback {
         // releaseFuture() cancels a pending future synchronously, which runs the build
         // listener on directExecutor, so drop the reference before it can be read back
         controllerFuture = null
+        lastEmittedPlaybackState = null
 
         if (future.isDone && !future.isCancelled) {
             runCatching { future.get().removeListener(playerListener) }
@@ -234,21 +243,19 @@ class MainActivity : AppCompatActivity(), WebViewCallback {
      * Media player state listener to sync UI with playback state
      */
     private var playerListener: Player.Listener = object : Player.Listener {
-        override fun onIsPlayingChanged(isPlaying: Boolean) {
-            super.onIsPlayingChanged(isPlaying)
-            pushPlaybackState()
-        }
-
-        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
-            super.onPlayWhenReadyChanged(playWhenReady, reason)
-            if (playWhenReady && controller?.isPlaying == false) {
-                webViewManager.emitEvent("player:buffering", true)
+        override fun onEvents(player: Player, events: Player.Events) {
+            if (events.containsAny(
+                    Player.EVENT_IS_PLAYING_CHANGED,
+                    Player.EVENT_PLAY_WHEN_READY_CHANGED,
+                    Player.EVENT_PLAYBACK_STATE_CHANGED,
+                    Player.EVENT_PLAYER_ERROR
+                )
+            ) {
+                pushPlaybackState()
             }
         }
 
         override fun onPlayerError(error: PlaybackException) {
-            super.onPlayerError(error)
-            webViewManager.emitEvent("player:playing", false)
             Timber.e(error)
         }
     }
@@ -283,8 +290,22 @@ class MainActivity : AppCompatActivity(), WebViewCallback {
     /**
      * Update WebView with current playback state
      */
-    private fun pushPlaybackState() {
-        controller?.let { webViewManager.emitEvent("player:playing", it.isPlaying) }
+    private fun pushPlaybackState(force: Boolean = false) {
+        controller?.let { ctrl ->
+            val state = when {
+                ctrl.isPlaying -> UiPlaybackState.PLAYING
+                ctrl.playWhenReady && ctrl.playbackState == Player.STATE_BUFFERING -> UiPlaybackState.BUFFERING
+                else -> UiPlaybackState.IDLE
+            }
+            if (force || state != lastEmittedPlaybackState) {
+                lastEmittedPlaybackState = state
+                when (state) {
+                    UiPlaybackState.PLAYING -> webViewManager.emitEvent("player:playing", true)
+                    UiPlaybackState.BUFFERING -> webViewManager.emitEvent("player:buffering", true)
+                    UiPlaybackState.IDLE -> webViewManager.emitEvent("player:playing", false)
+                }
+            }
+        }
         webViewManager.emitEvent("player:sleeptime", Settings.sleepTargetTime)
     }
 
@@ -340,7 +361,13 @@ class MainActivity : AppCompatActivity(), WebViewCallback {
 
     override fun onPlayAudio() {
         lifecycleScope.launch {
-            controller?.let { if (it.isPlaying) it.pause() else it.play(this@MainActivity) }
+            controller?.let {
+                if (it.isPlaying || (it.playWhenReady && it.playbackState == Player.STATE_BUFFERING)) {
+                    it.pause()
+                } else {
+                    it.play(this@MainActivity)
+                }
+            }
         }
     }
 
@@ -381,7 +408,7 @@ class MainActivity : AppCompatActivity(), WebViewCallback {
     override fun onReady() {
         appIsReady = true
         lifecycleScope.launch {
-            pushPlaybackState()
+            pushPlaybackState(force = true)
         }
     }
 }
