@@ -112,6 +112,8 @@ class LiveStreamWrapper(
         // Pause before stop so playWhenReady becomes false and reconnect cannot resume playback
         player.pause()
         player.stop()
+        // An empty timeline keeps late notification updates from undoing a dismissal
+        player.clearMediaItems()
         return Futures.immediateVoidFuture()
     }
 

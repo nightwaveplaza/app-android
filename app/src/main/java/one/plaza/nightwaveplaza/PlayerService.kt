@@ -427,6 +427,22 @@ class PlayerService : MediaLibraryService() {
      * Monitors player state changes and triggers metadata updates
      */
     private var playerListener: Player.Listener = object : Player.Listener {
+        private var interruptedByAudioFocus = false
+
+        override fun onPlaybackSuppressionReasonChanged(playbackSuppressionReason: Int) {
+            // ExoPlayer resumes after transient focus loss without going through the session's play command
+            val wasInterrupted = interruptedByAudioFocus
+            interruptedByAudioFocus =
+                playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_TRANSIENT_AUDIO_FOCUS_LOSS
+            if (wasInterrupted &&
+                playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_NONE &&
+                player.playWhenReady &&
+                player.isCurrentMediaItemLive
+            ) {
+                player.seekToDefaultPosition()
+            }
+        }
+
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             super.onIsPlayingChanged(isPlaying)
             if (isPlaying) {
